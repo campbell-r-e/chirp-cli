@@ -176,6 +176,5 @@ upload a boot-screen image.
 - Unsupported model or missing image → exit 6. A bad/unreadable image → exit 2.
   Serial/write failure → exit 4.
 
-> `.png`/`.jpg` need Pillow (a CHIRP dependency); `.bmp` (24-bit) works without
-> it. If Pillow is missing and a non-BMP is given, the error says to use a
-> 24-bit BMP.
+> `.bmp` (24-bit), `.png`, and `.jpg` all work; Pillow is a required
+> dependency, so image scaling/decoding is always available.

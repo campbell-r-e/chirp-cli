@@ -14,6 +14,7 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import os
+import struct
 import tempfile
 from unittest import mock
 
@@ -28,15 +29,32 @@ UNSUPPORTED = "Baofeng_UV-5R"
 RGB565_BYTES = 160 * 128 * 2     # target frame size
 
 
+def _make_bmp(width, height, color=(10, 20, 30)):
+    """Build a 24-bit BMP of a solid color, no external deps (Pillow-free).
+
+    Using a BMP exercises the driver's native, dependency-light image path,
+    so these tests run even where Pillow isn't installed (the tox unit env).
+    """
+    row_sz = (width * 3 + 3) & ~3
+    r, g, b = color
+    row = (bytes((b, g, r)) * width).ljust(row_sz, b'\x00')
+    pixels = row * height
+    px_off = 54
+    info = struct.pack('<IiiHHIIiiII', 40, width, height, 1, 24, 0,
+                       len(pixels), 0, 0, 0, 0)
+    fileh = b'BM' + struct.pack('<IHHI', px_off + len(pixels), 0, 0, px_off)
+    return fileh + info + pixels
+
+
 class TestCliBootscreen(base.BaseTest):
     def setUp(self):
         super().setUp()
         self.parser = app.build_parser()
         self.tempdir = tempfile.mkdtemp()
-        self.img = os.path.join(self.tempdir, "logo.png")
+        self.img = os.path.join(self.tempdir, "logo.bmp")
         # Deliberately the WRONG size, to prove auto-scaling to 160x128.
-        from PIL import Image
-        Image.new("RGB", (300, 200), (10, 20, 30)).save(self.img)
+        with open(self.img, "wb") as f:
+            f.write(_make_bmp(300, 200))
 
     def _run(self, *argv):
         args = self.parser.parse_args(["--json", "bootscreen", *argv])
