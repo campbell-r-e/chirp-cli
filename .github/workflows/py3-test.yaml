@@ -31,38 +31,8 @@ jobs:
           path: unit_report.html
 
   # Driver tests are sharded across 4 runners with pytest-split. The
-  # aggregate jobs below keep the required check names ("Driver tests
-  # (Python 3.10/3.12)") stable so branch protection still matches.
-  driver:
-    name: Driver shard (Python 3.10)
-    runs-on: ubuntu-22.04
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [1, 2, 3, 4]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Run tox
-        uses: ./.github/actions/py3-tox
-        with:
-          tox_target: fast-driver
-          tox_args: --splits 4 --group ${{ matrix.group }}
-
-  driver-agg:
-    name: Driver tests (Python 3.10)
-    needs: driver
-    if: always()
-    runs-on: ubuntu-22.04
-    steps:
-      - name: Check shard results
-        run: |
-          if [ "${{ needs.driver.result }}" != "success" ]; then
-            echo "One or more driver shards failed: ${{ needs.driver.result }}"
-            exit 1
-          fi
-          echo "All driver shards passed."
-
+  # aggregate job below keeps the "Driver tests (Python 3.12)" check name
+  # stable. We build, test, and deploy on Python 3.12 only.
   driver-next:
     name: Driver shard (Python 3.12)
     runs-on: ubuntu-22.04
