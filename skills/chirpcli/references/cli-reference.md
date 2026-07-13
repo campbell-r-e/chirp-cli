@@ -178,3 +178,36 @@ upload a boot-screen image.
 
 > `.bmp` (24-bit), `.png`, and `.jpg` all work; Pillow is a required
 > dependency, so image scaling/decoding is always available.
+
+## config
+
+Read and edit a radio's **settings tree** (squelch, beep, timeout, display
+options, etc.) on a saved image. `config` works on an `.img` file, not a live
+radio: `download` first, edit here, then `upload` the image (or re-`download`
+to verify). Reuses the driver's own `get_settings`/`set_settings`.
+
+**`config list FILE [--group PREFIX]`** — dump every setting. `data`:
+`{ "file", "count", "settings": [ {path, name, label, type, settable, value,
+...}, ... ] }`. `path` is dotted (e.g. `basic.beep`). `type` ∈ `boolean,
+integer, float, list, map, string, compound`. Integers include `min`/`max`;
+lists/maps include `options`. `--group basic.` filters by path prefix.
+
+**`config get FILE --name NAME`** — one setting. `NAME` is a full path
+(`basic.beep`) or a bare name if unambiguous (`beep`). Ambiguous bare name →
+exit 2 (it lists the candidate paths); unknown → exit 6. `data`:
+`{ "file", "setting": {...} }`.
+
+**`config set FILE --name NAME --value VAL [--confirm]`** — change one setting.
+- Values are coerced to the setting's type: booleans accept
+  `true/false/yes/no/on/off/1/0`; list/map values must be one of the setting's
+  `options`; integers/floats are range-checked by the driver.
+- **Dry-run is the default**: validates + reports `{ "path", "old", "new",
+  "dry_run": true }` without writing. `--confirm` writes the image and returns
+  `{ ..., "written": true }`.
+- Invalid value / out-of-range / bad option → exit 3. Unknown setting → exit 6.
+- Compound (multi-value) settings and settings with a device-side action
+  (e.g. the boot-screen image) can't be set here → exit 2; use the dedicated
+  command.
+
+Typical flow: `download -o r.img` → `config set r.img --name ... --confirm` →
+`upload -i r.img --confirm`.
