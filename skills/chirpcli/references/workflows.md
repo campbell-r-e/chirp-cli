@@ -126,6 +126,58 @@ Pass any `.bmp` / `.png` / `.jpg` at any size — the CLI scales it for you. If
 `bootscreen info` returns `boot_screen: false`, the model can't do this; say so
 rather than attempting it.
 
+## Workflow G — Change a radio setting
+
+> "Turn off the beep on my UV-5R" / "set the squelch to 3".
+
+`config` edits settings on an image, so download -> edit -> upload:
+
+```
+chirpcli --json download --radio MODEL --port PORT -o r.img
+chirpcli --json config list r.img --group basic.        # find the setting/path
+chirpcli --json config get r.img --name beep            # inspect current value
+chirpcli --json config set r.img --name beep --value false   # dry-run: old->new
+chirpcli --json config set r.img --name beep --value false --confirm
+chirpcli --json upload --radio MODEL --port PORT -i r.img --confirm   # push it back
+```
+
+`config list` shows each setting's `type`, `value`, and (for lists) the valid
+`options`. Set a value that's out of range / not an option and it fails at
+exit 3 before anything is written.
+
+## Workflow H — Edit individual channels
+
+> "Add a simplex channel" / "delete channel 7".
+
+Works on a CSV directly, no radio needed until you program:
+
+```
+chirpcli --json channels list working.csv
+chirpcli --json channels set working.csv --number 5 \
+    --freq 146.520 --name Simplex --mode FM
+chirpcli --json channels set working.csv --number 6 \
+    --freq 147.000 --name Repeater --duplex - --offset 0.600 \
+    --tmode Tone --rtone 100.0
+chirpcli --json channels erase working.csv --number 7
+```
+
+Bad field values (e.g. an invalid tone) fail at exit 3. Then validate +
+program as in Workflow A.
+
+## Workflow I — Start from a stock preset
+
+> "Load the NOAA weather channels" / "GMRS/FRS channels".
+
+```
+chirpcli --json channels list-stock                       # see available presets
+chirpcli --json channels import-stock \
+    --name "US NOAA Weather Alert" -o weather.csv
+chirpcli --json channels validate weather.csv --for MODEL
+```
+
+Presets are plain CSVs, so you can `merge` them with area repeaters
+(Workflow A step 4) or program them directly.
+
 ## Handling common outcomes
 
 - **`query` returns `count: 0`** — the state DB had no matches for the filter.
