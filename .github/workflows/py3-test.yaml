@@ -30,9 +30,16 @@ jobs:
           name: unit_report
           path: unit_report.html
 
+  # Driver tests are sharded across 4 runners with pytest-split. The
+  # aggregate jobs below keep the required check names ("Driver tests
+  # (Python 3.10/3.12)") stable so branch protection still matches.
   driver:
-    name: Driver tests (Python 3.10)
+    name: Driver shard (Python 3.10)
     runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -40,10 +47,29 @@ jobs:
         uses: ./.github/actions/py3-tox
         with:
           tox_target: fast-driver
+          tox_args: --splits 4 --group ${{ matrix.group }}
+
+  driver-agg:
+    name: Driver tests (Python 3.10)
+    needs: driver
+    if: always()
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check shard results
+        run: |
+          if [ "${{ needs.driver.result }}" != "success" ]; then
+            echo "One or more driver shards failed: ${{ needs.driver.result }}"
+            exit 1
+          fi
+          echo "All driver shards passed."
 
   driver-next:
-    name: Driver tests (Python 3.12)
+    name: Driver shard (Python 3.12)
     runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -59,6 +85,21 @@ jobs:
         with:
           tox_target: fast-driver
           py_version: '3.12'
+          tox_args: --splits 4 --group ${{ matrix.group }}
+
+  driver-next-agg:
+    name: Driver tests (Python 3.12)
+    needs: driver-next
+    if: always()
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check shard results
+        run: |
+          if [ "${{ needs.driver-next.result }}" != "success" ]; then
+            echo "One or more driver shards failed: ${{ needs.driver-next.result }}"
+            exit 1
+          fi
+          echo "All driver shards passed."
 
   matrix:
     name: Create support matrix

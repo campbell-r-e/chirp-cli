@@ -96,6 +96,11 @@ if driver_exp:
 args += sys.argv[1:]
 print(args)
 rc = subprocess.call(args)
+if rc == 5 and '--splits' in sys.argv[1:]:
+    # When sharding with pytest-split, a group with no tests is expected
+    # (e.g. a narrow change spread across shards); treat an empty shard as
+    # success rather than re-running the full set below.
+    rc = 0
 if rc == 5:
     # This means no tests were found likely because we generated a bad
     # tag, so just run the full set
