@@ -1,11 +1,6 @@
 name: Tests
 on:
   pull_request:
-  # Runs on merges to master too, so the tox/pip cache is written to the
-  # default-branch scope that every PR (including the daily upstream-sync
-  # PRs) can restore from. Without this, each PR's cache is private to it.
-  push:
-    branches: [master]
 jobs:
   style:
     name: Style checks
