@@ -1,0 +1,68 @@
+name: Sync upstream
+
+# Keeps this fork's master in sync with the upstream CHIRP repo
+# (kk7ds/chirp). Because master is protected (PR + required checks),
+# this opens/updates a PR whose branch points at upstream/master and
+# enables auto-merge, so it merges itself once the checks pass.
+#
+# Requires a repo secret SYNC_PAT: a Personal Access Token with
+# `repo` + `workflow` scope. A token is needed (rather than the
+# built-in GITHUB_TOKEN) because PRs opened by GITHUB_TOKEN do not
+# trigger the required check workflows, so they could never merge.
+on:
+    schedule:
+        # Daily at 07:00 UTC
+        - cron: '0 7 * * *'
+    workflow_dispatch: {}
+
+permissions:
+    contents: write
+    pull-requests: write
+
+jobs:
+    sync:
+        name: Open/update upstream sync PR
+        runs-on: ubuntu-22.04
+        env:
+            GH_TOKEN: ${{ secrets.SYNC_PAT }}
+            SYNC_BRANCH: sync/upstream-master
+            UPSTREAM: https://github.com/kk7ds/chirp.git
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+              with:
+                  ref: master
+                  fetch-depth: 0
+                  token: ${{ secrets.SYNC_PAT }}
+
+            - name: Fetch upstream
+              run: |
+                  git remote add upstream "$UPSTREAM"
+                  git fetch upstream master
+
+            - name: Sync
+              run: |
+                  set -euo pipefail
+
+                  if git merge-base --is-ancestor upstream/master origin/master; then
+                      echo "master is already up to date with upstream/master; nothing to do."
+                      exit 0
+                  fi
+
+                  # Point the sync branch at upstream/master. The PR diff
+                  # (origin/master..upstream/master) is upstream's new,
+                  # merge-free commits, so check_commit.sh passes.
+                  git push --force origin "upstream/master:refs/heads/$SYNC_BRANCH"
+
+                  if gh pr view "$SYNC_BRANCH" --json state --jq '.state' 2>/dev/null | grep -q OPEN; then
+                      echo "Sync PR already open; branch updated."
+                  else
+                      gh pr create \
+                          --base master \
+                          --head "$SYNC_BRANCH" \
+                          --title "Sync master with upstream CHIRP" \
+                          --body "Automated daily sync of \`master\` with [kk7ds/chirp](https://github.com/kk7ds/chirp) \`master\`. Auto-merges once the required checks pass."
+                  fi
+
+                  # Merge automatically once required checks are green.
+                  gh pr merge "$SYNC_BRANCH" --auto --merge
