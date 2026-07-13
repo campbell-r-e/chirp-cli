@@ -15,6 +15,15 @@ inputs:
 runs:
   using: "composite"
   steps:
+    - name: Cache tox environment and pip downloads
+      uses: actions/cache@v4
+      with:
+        path: |
+          .tox
+          ~/.cache/pip
+        key: tox-${{ runner.os }}-py${{ inputs.py_version }}-${{ inputs.tox_target }}-${{ hashFiles('tox.ini', 'test-requirements.txt') }}
+        restore-keys: |
+          tox-${{ runner.os }}-py${{ inputs.py_version }}-${{ inputs.tox_target }}-
     - name: Install dependencies
       shell: bash
       run: |
