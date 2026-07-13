@@ -22,6 +22,7 @@ setup(name='chirp',
           'console_scripts': [
               "chirp=chirp.wxui:chirpmain",
               "chirpc=chirp.cli.main:main",
+              "chirpcli=chirp.cli.app:main",
               "experttune=chirp.cli.experttune:main",
           ],
       },
