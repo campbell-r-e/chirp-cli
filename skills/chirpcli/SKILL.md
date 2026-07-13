@@ -1,0 +1,109 @@
+---
+name: chirpcli
+description: Safely program an amateur/GMRS radio for a location using CHIRP's chirpcli. Use when the user wants to program, load, or set up channels/repeaters on a radio (e.g. "program my UV-5R for the Seattle area", "add GMRS channels to my Baofeng", "back up my radio", "load NOAA weather channels"). Orchestrates chirpcli's JSON commands: back up, query area repeaters, build+validate a channel list, then dry-run and write. Never writes to hardware without an explicit confirmed diff.
+---
+
+# chirpcli — program a radio for an area, safely
+
+`chirpcli` is a JSON-first CLI over CHIRP's radio engine. This skill sequences
+its commands to fulfil requests like *"program my UV-5R for the Seattle area."*
+
+**You carry no radio logic.** Every safety property — no out-of-band channel,
+no write without confirmation, auto-backup, per-channel validation — is
+enforced by `chirpcli` itself. Your job is to sequence commands, read their
+JSON, branch on exit codes, and get explicit human sign-off before any write.
+
+## Golden rules (do not violate)
+
+1. **Always pass `--json`** and parse the one-line envelope on stdout. Branch
+   on the process **exit code**, not on prose.
+2. **Never run `program --confirm` (or `upload --confirm`) until** you have (a)
+   run `channels validate --for <MODEL>` clean, (b) run `program` in dry-run
+   and shown the user the diff, and (c) received explicit approval to write.
+3. **Never skip the backup.** Do not pass `--no-backup` unless the user
+   explicitly insists.
+4. **You supply geography, the CLI validates it.** Turn a place name into
+   `--lat/--lon/--state`; the CLI has no geocoder. If unsure of the state or
+   coordinates, ask the user.
+5. **Confirm the exact model** before writing. If the user names a family, use
+   `radios detect` or ask; a wrong model is a wrong (possibly out-of-band)
+   write.
+
+## Invoking chirpcli
+
+Run via the `chirpcli` console script if installed, otherwise
+`python -m chirp.cli.app`. It needs a Python 3.10–3.12 environment with CHIRP's
+dependencies (`pyserial`, `requests`, `lark`, …) installed. Every command
+accepts `--json` immediately after the program name:
+
+```
+chirpcli --json <command> [args]
+```
+
+Read `references/cli-reference.md` for the full command/flag surface and the
+exact envelope + exit-code contract. Read `references/workflows.md` for
+step-by-step recipes. Load them as needed — don't guess flags.
+
+## The main workflow: "program my radio for <place>"
+
+Do these in order. Stop and report if any step returns a non-zero exit code.
+
+1. **Identify the radio and port.** Ask for the model (e.g. `Baofeng_UV-5R`)
+   and serial port (e.g. `/dev/tty.usbserial-*`, `COM5`). Confirm the model
+   string against `chirpcli --json radios list --vendor <prefix>`. Optionally
+   `radios detect --radio <family> --port <port>` to pin the exact variant.
+
+2. **Back up first.** `download --radio <MODEL> --port <PORT> -o backup.img`.
+   Keep this file — it is the restore point. (`data.memory_bounds` confirms the
+   radio answered.)
+
+3. **Query area repeaters.** Translate the place into coordinates + state, then
+   `query repeaterbook --state <ST> --lat <LAT> --lon <LON> --dist <KM>
+   --bands 2m,70cm -o repeaters.csv`. Note `data.count` and any
+   `data.skipped` (D-STAR/DV rows that can't be stored in plain CSV).
+
+4. **Add presets (optional).** Merge stock lists (e.g. NOAA weather, GMRS/FRS)
+   with `channels merge repeaters.csv --stock "US NOAA Weather Alert" --dedup
+   -o proposed.csv`. List available presets with `channels list-stock`.
+
+5. **Validate against the exact model** — the offline safety preview:
+   `channels validate proposed.csv --for <MODEL>`.
+   - Exit `0`: every channel fits. Continue.
+   - Exit `3`: **stop.** `error.details` lists each rejected channel and why
+     (out-of-band, unsupported mode/tone, …). Fix or drop those channels
+     (`channels erase`/`set`) and re-validate. Do **not** proceed to write.
+
+6. **Dry-run the write and show the diff.**
+   `program backup.img proposed.csv --radio <MODEL> --port <PORT>` (dry-run is
+   the default). Present `data.diff` (added/changed/unchanged) to the user in
+   plain language and ask for explicit approval.
+
+7. **Write, only after approval.** Re-run the same command with `--confirm`.
+   The CLI auto-backs-up before writing and reports `data.written` +
+   `data.backup`. Report both to the user.
+
+8. **Verify (optional).** `download` again to a fresh image and `channels list`
+   it to confirm the channels landed.
+
+## Reading results
+
+Success: `{"status":"ok","command":"...","data":{...}}`, exit `0`.
+Failure: `{"status":"error","command":"...","error":{"code":"...",
+"message":"...","details":[...]}}`, exit `2/3/4/5/6`.
+
+| Exit | Meaning | What to do |
+|------|---------|-----------|
+| 0 | ok | continue |
+| 2 | usage/bad args | fix the command; don't retry blindly |
+| 3 | validation — a channel failed the safety gate | inspect `details`, fix channels, never force |
+| 4 | hardware / serial I/O | check port, cable, radio power; ask the user |
+| 5 | network / query | retry or narrow the query; the DB may be empty for that state |
+| 6 | not found — unknown model, missing file, unknown stock | correct the name/path |
+
+## Offline / no-hardware mode
+
+Everything except `download`/`upload` and the hardware side of `program` works
+without a radio. You can build and validate a `proposed.csv` entirely offline,
+and run `program <image.img> proposed.csv` (no `--port`) as a pure dry-run
+against a saved image. Use this to prepare and review before the user connects
+hardware.
