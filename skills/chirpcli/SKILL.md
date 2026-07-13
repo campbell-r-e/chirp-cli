@@ -32,8 +32,9 @@ JSON, branch on exit codes, and get explicit human sign-off before any write.
 ## Invoking chirpcli
 
 Run via the `chirpcli` console script if installed, otherwise
-`python -m chirp.cli.app`. It needs a Python 3.10–3.12 environment with CHIRP's
-dependencies (`pyserial`, `requests`, `lark`, …) installed. Every command
+`python -m chirp.cli.app`. It needs a Python 3.12 environment with CHIRP's
+dependencies (`pyserial`, `requests`, `lark`, `Pillow`, …) installed. Every
+command
 accepts `--json` immediately after the program name:
 
 ```
