@@ -1,0 +1,72 @@
+name: Build branch (upstream integration)
+
+# Keep a mutable `build` branch that always carries the fork's latest master
+# with the official CHIRP repo (kk7ds/chirp) master merged in, so incoming
+# upstream changes can be tested before they touch master. The branch is
+# regenerated on every run and force-pushed. Nothing lands on master.
+
+on:
+  schedule:
+    - cron: '17 6 * * *'       # daily 06:17 UTC (catch upstream updates)
+  push:
+    branches: [master]          # regenerate when the fork's master moves
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: upstream-build
+  cancel-in-progress: true
+
+env:
+  UPSTREAM_REPO: https://github.com/kk7ds/chirp.git
+  UPSTREAM_BRANCH: master
+  BASE_BRANCH: master
+  BUILD_BRANCH: build
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork (full history)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE_BRANCH }}
+          fetch-depth: 0
+
+      - name: Configure git identity
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream "$UPSTREAM_REPO" || \
+            git remote set-url upstream "$UPSTREAM_REPO"
+          git fetch --no-tags upstream "$UPSTREAM_BRANCH"
+
+      - name: Rebuild build = master + upstream/master
+        run: |
+          set -euo pipefail
+
+          upstream_sha=$(git rev-parse --short "upstream/${UPSTREAM_BRANCH}")
+          echo "Fork master:    $(git rev-parse --short origin/${BASE_BRANCH})"
+          echo "Upstream master: ${upstream_sha}"
+
+          # Start the build branch from the fork's latest master, then merge
+          # the latest upstream master into it.
+          git checkout -B "$BUILD_BRANCH" "origin/${BASE_BRANCH}"
+
+          if git merge --no-edit --no-ff "upstream/${UPSTREAM_BRANCH}" \
+               -m "build: merge upstream/${UPSTREAM_BRANCH} ${upstream_sha} into ${BASE_BRANCH}"; then
+            echo "Integrated upstream cleanly."
+          else
+            git merge --abort || true
+            echo "::error::Cannot integrate upstream/${UPSTREAM_BRANCH} (${upstream_sha}) into ${BUILD_BRANCH}: merge conflict with fork changes. Resolve locally, then push ${BUILD_BRANCH}. The remote ${BUILD_BRANCH} was left unchanged."
+            exit 1
+          fi
+
+          # Regenerated integration branch; overwrite the remote copy.
+          git push --force origin "$BUILD_BRANCH"
+          echo "Pushed ${BUILD_BRANCH} @ $(git rev-parse --short HEAD)"
