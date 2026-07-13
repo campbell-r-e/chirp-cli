@@ -1,0 +1,152 @@
+# chirpcli — command & contract reference
+
+Complete surface of the `chirpcli` CLI. All examples assume `--json` right
+after the program name. Invoke as `chirpcli` (installed console script) or
+`python -m chirp.cli.app`.
+
+## Output envelope
+
+Every `--json` command prints **exactly one** JSON object on stdout:
+
+```json
+{ "status": "ok",    "command": "channels.validate", "data": { ... } }
+{ "status": "error", "command": "program",
+  "error": { "code": "validation", "message": "...",
+             "details": [ { "number": 5, "reason": "Frequency out of range" } ] } }
+```
+
+- `command` is the dotted subcommand path.
+- On success, payload is in `data`.
+- On failure, `error.code` ∈ `{usage, validation, hardware, network,
+  not_found, internal}` and `error.details` is an optional list.
+- In human (non-`--json`) mode, results print as text on stdout and errors on
+  stderr.
+
+## Exit codes (stable — branch on these)
+
+| Code | Constant | Meaning |
+|------|----------|---------|
+| 0 | EXIT_OK | success |
+| 2 | EXIT_USAGE | bad arguments (argparse also uses 2) |
+| 3 | EXIT_VALIDATION | a channel failed the safety gate |
+| 4 | EXIT_HARDWARE | serial / radio I/O error |
+| 5 | EXIT_NETWORK | query / source failure |
+| 6 | EXIT_NOTFOUND | unknown model, missing file, unknown stock config |
+
+## Global options
+
+`--json` · `-q/--quiet` · `-v/--verbose` · `--log FILE` · `--log-level LEVEL`
+· `--version`
+
+---
+
+## radios
+
+**`radios list [--vendor PREFIX]`** — supported models.
+`data`: `{ "radios": [...], "count": N }`. `--vendor` filters by
+case-insensitive prefix (matches the model id, e.g. `Baofeng`, `Icom`).
+
+**`radios detect --radio FAMILY --port PORT`** — resolve the exact variant of a
+connected radio *within a driver family*. There is no global "what radio is
+this" probe: you name a candidate family and its driver talks to the radio.
+`data`: `{ "model", "class", "vendor", "model_name" }`. Not all drivers
+support serial detection (exit 4 if not).
+
+## download
+
+**`download --radio MODEL --port PORT -o OUT.img`** — clone the radio's image
+to a file (a backup). `data`: `{ "model", "output", "memory_bounds": [lo,hi] }`.
+Exit 4 on serial errors; exit 6 for an unknown model.
+
+## upload (advanced)
+
+**`upload --radio MODEL --port PORT -i IMG [--confirm]`** — push a whole raw
+`.img` to the radio, **bypassing the per-channel safety gate**. Prefer
+`program` for channel edits; use `upload` only to restore a known-good backup.
+Dry-run without `--confirm`.
+
+## query repeaterbook
+
+**`query repeaterbook --state ST [--country C] [--lat --lon --dist] [--bands]
+[--modes] [--service {amateur,gmrs}] [--filter] [--open-only] [--fm-convert]
+-o OUT.csv`**
+
+Fetches RepeaterBook listings into a generic-CSV file. `--state` is required.
+`--lat/--lon/--dist` (km) drive the proximity sort/filter. `--bands` takes
+friendly names: `10m,6m,2m,1.25m,70cm,33cm,23cm,gmrs`. `--modes` e.g.
+`FM,DMR,DV,DN`.
+
+`data`: `{ "output", "count", "skipped", "skipped_channels": [...],
+"country", "state", "service", "modes" }`.
+
+- `skipped` counts memories that can't be stored in plain CSV (D-STAR / DV
+  serialize to a legacy layout that won't reload); they are reported, never
+  silently dropped.
+- Geo out of range → exit 2. Unknown country/state → exit 6. Network failure →
+  exit 5. An empty state DB is **not** an error (`count: 0`).
+- First run downloads a per-state DB from `data.chirpmyradio.com` (cached ~30
+  days).
+
+## channels
+
+Working format is CHIRP generic-CSV. All writes go through the CSV container.
+
+**`channels list FILE`** — FILE is a `.csv` or `.img`. `data`:
+`{ "file", "count", "channels": [ {number, name, freq, duplex, offset, tmode,
+rtone, ctone, dtcs, dtcs_polarity, rx_dtcs, cross_mode, mode, tuning_step,
+skip, comment}, ... ] }`. `freq`/`offset` are in **Hz**.
+
+**`channels set FILE --number N [fields]`** — create/update a channel (FILE is
+created if missing). Fields: `--name`, `--freq 146.520`, `--mode FM`,
+`--duplex {+,-,''}`, `--offset 0.600`, `--tmode {'',Tone,TSQL,DTCS,Cross}`,
+`--rtone`, `--ctone`, `--dtcs`, `--dtcs-polarity {NN,NR,RN,RR}`,
+`--tuning-step`, `--comment`. `--freq`/`--offset` accept MHz strings (parsed by
+CHIRP). Invalid values → exit 3.
+
+**`channels erase FILE --number N`** — clear a channel.
+
+**`channels merge BASE [--add CSV]... [--stock NAME]... [--dedup] -o OUT.csv`**
+— concatenate BASE (`.csv`/`.img`) + extra CSVs + stock presets, renumbered
+from 0. `--dedup` drops duplicate `(freq, tmode, rtone, mode)`. `data`:
+`{ "output", "count", "deduped" }`. Unknown stock → exit 6.
+
+**`channels validate FILE --for MODEL`** — the offline safety preview. Runs
+every channel through the same `import_mem` gate `program` uses, minus
+hardware. `data`: `{ "for", "total", "errors", "channels": [{number, ok,
+reason?}] }`. Any incompatible channel → **exit 3** with `error.details`
+listing each rejected channel and reason.
+
+**`channels import-stock --name NAME -o OUT.csv`** — copy a bundled stock
+config to a CSV. `data`: `{ "output", "stock", "count" }`. Unknown → exit 6.
+
+**`channels list-stock`** — names of bundled presets. `data`:
+`{ "stock": [...], "count" }`.
+
+## program (safe write path)
+
+**`program CURRENT PROPOSED [--radio MODEL --port PORT] [--dry-run]
+[--confirm] [--no-backup] [--backup PATH] [--when ISO8601]`**
+
+- `CURRENT` — a radio `.img` (offline dry-run / offline write target).
+- `PROPOSED` — the channel list CSV to program.
+- With `--radio MODEL --port PORT`: hardware write. `sync_in()` reads the
+  current image, then (on `--confirm`) `sync_out()` pushes it back.
+- Without `--port`: offline; dry-run against `CURRENT`, or (on `--confirm`)
+  writes the changes back into the `CURRENT` image file.
+
+Behavior:
+1. Every proposed channel passes through `import_mem`. **Any** incompatible
+   channel aborts the whole run at **exit 3** with `error.details`; nothing is
+   written.
+2. Dry-run is the default. Without `--confirm`, returns
+   `{ "dry_run": true, "would_write", "diff", "note" }`.
+3. `diff` = `{ "added": [nums], "changed": [nums], "unchanged": [nums],
+   "removed": [] }`. `program` only writes the proposed channels; it never
+   silently erases others (`removed` is always empty).
+4. On `--confirm`: backs up the destination's current state (`save_mmap`)
+   **before** the first write, unless `--no-backup`. `--backup PATH` sets the
+   filename; `--when` makes the default name reproducible. Returns
+   `{ "written", "backup", "diff" }`.
+
+Exit 3 = a rejected channel · exit 4 = serial/write failure · exit 6 = unknown
+model.
