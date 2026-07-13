@@ -14,6 +14,7 @@ setup(name='chirp',
           'yattag',
           'suds',
           'lark',
+          'Pillow',
       ],
       extras_require={
           'wx': ['wxPython'],

@@ -105,6 +105,27 @@ chirpcli --json channels validate proposed.csv --for MODEL
 
 ---
 
+## Workflow F — Set a boot screen image (BF5RM family)
+
+> "Put this picture on my 5RM's startup screen."
+
+```
+# 1. Confirm the radio supports it.
+chirpcli --json bootscreen info --radio MODEL
+#    -> data.boot_screen must be true; note data.target_size (e.g. 160x128)
+
+# 2. Dry-run: auto-scales + validates the image offline (no port write).
+chirpcli --json bootscreen upload --radio MODEL --port PORT --image pic.png
+#    -> data.dry_run true, data.target_size, data.bytes. Report to the user.
+
+# 3. After the user approves, write it (channels untouched):
+chirpcli --json bootscreen upload --radio MODEL --port PORT --image pic.png --confirm
+```
+
+Pass any `.bmp` / `.png` / `.jpg` at any size — the CLI scales it for you. If
+`bootscreen info` returns `boot_screen: false`, the model can't do this; say so
+rather than attempting it.
+
 ## Handling common outcomes
 
 - **`query` returns `count: 0`** — the state DB had no matches for the filter.

@@ -150,3 +150,31 @@ Behavior:
 
 Exit 3 = a rejected channel · exit 4 = serial/write failure · exit 6 = unknown
 model.
+
+## bootscreen
+
+Upload a custom startup image on radios that support it (the Baofeng 5RM /
+K5-Plus / UV-5RM Plus / AR-5RM family, 160×128 display). Reuses the driver's
+own converter, which **auto-scales any image** to the display size — you never
+resize it yourself.
+
+**`bootscreen info --radio MODEL`** — is boot-screen upload supported?
+`data`: `{ "radio", "boot_screen": true|false, "target_size": {width,height},
+"formats": ["bmp","png","jpg"] }`. Unsupported models return
+`boot_screen: false` (not an error).
+
+**`bootscreen upload --radio MODEL --port PORT --image PATH [--confirm]`** —
+upload a boot-screen image.
+- The image (`.bmp` / `.png` / `.jpg`) is auto-scaled to the display size and
+  packed to RGB565.
+- **Dry-run is the default**: it converts + validates the image *offline*
+  (opens no serial port) and returns `{ "radio", "image", "target_size",
+  "bytes", "dry_run": true, "note" }`. Use this to confirm the image is valid
+  and how it will be scaled before writing.
+- With `--confirm`: opens the port and writes the boot logo (channels are not
+  touched). Returns `{ ..., "uploaded": true }`.
+- Unsupported model or missing image → exit 6. A bad/unreadable image → exit 2.
+  Serial/write failure → exit 4.
+
+> `.bmp` (24-bit), `.png`, and `.jpg` all work; Pillow is a required
+> dependency, so image scaling/decoding is always available.

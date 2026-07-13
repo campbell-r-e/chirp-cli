@@ -43,7 +43,7 @@ sys.modules['builtins']._ = lambda x: x  # type: ignore[attr-defined]
 from chirp import logger, directory              # noqa: E402
 from chirp.cli import output                      # noqa: E402
 from chirp.cli.commands import (                  # noqa: E402
-    radios, download, upload, query, channels, program)
+    radios, download, upload, query, channels, program, bootscreen)
 
 directory.import_drivers()
 
@@ -59,7 +59,8 @@ def build_parser():
                    help="Emit a single JSON object on stdout")
     logger.add_arguments(p)
     sub = p.add_subparsers(dest="command", required=True)
-    for module in (radios, download, upload, query, channels, program):
+    for module in (radios, download, upload, query, channels, program,
+                   bootscreen):
         module.register(sub)
     return p
 
