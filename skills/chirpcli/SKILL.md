@@ -1,6 +1,6 @@
 ---
 name: chirpcli
-description: Safely program an amateur/GMRS radio for a location using CHIRP's chirpcli. Use when the user wants to program, load, or set up channels/repeaters on a radio (e.g. "program my UV-5R for the Seattle area", "add GMRS channels to my Baofeng", "back up my radio", "load NOAA weather channels"). Orchestrates chirpcli's JSON commands: back up, query area repeaters, build+validate a channel list, then dry-run and write. Never writes to hardware without an explicit confirmed diff.
+description: Safely program an amateur/GMRS radio for a location using CHIRP's chirpcli. Use when the user wants to program, load, or set up channels/repeaters on a radio (e.g. "program my UV-5R for the Seattle area", "add GMRS channels to my Baofeng", "back up my radio", "load NOAA weather channels"), or to set a radio's boot/startup screen image (e.g. "put this picture on my 5RM's boot screen"). Orchestrates chirpcli's JSON commands: back up, query area repeaters, build+validate a channel list, then dry-run and write; and upload an auto-scaled boot-screen image on supported radios. Never writes to hardware without an explicit confirmed step.
 ---
 
 # chirpcli — program a radio for an area, safely
@@ -100,10 +100,30 @@ Failure: `{"status":"error","command":"...","error":{"code":"...",
 | 5 | network / query | retry or narrow the query; the DB may be empty for that state |
 | 6 | not found — unknown model, missing file, unknown stock | correct the name/path |
 
+## Boot screen image
+
+Some radios (the Baofeng **5RM / K5-Plus / UV-5RM Plus / AR-5RM** family) can
+show a custom startup image. When the user gives you a picture to put on the
+radio's boot screen:
+
+1. **Check support:** `bootscreen info --radio <MODEL>`. If `data.boot_screen`
+   is false, tell the user that model doesn't support it — don't try.
+2. **Dry-run first (no `--port` write):**
+   `bootscreen upload --radio <MODEL> --port <PORT> --image pic.png`. Dry-run
+   is the default: it **auto-scales** the image to the display size
+   (`data.target_size`, e.g. 160×128) and validates it *offline* without
+   touching the radio. Report the target size and that the image is valid.
+3. **Write, after the user confirms:** re-run with `--confirm`.
+
+The CLI auto-scales any `.bmp` / `.png` / `.jpg` — you do **not** need to
+resize the image yourself; just pass the file. It only writes the boot logo,
+not channels. Unsupported model or missing file → exit 6.
+
 ## Offline / no-hardware mode
 
-Everything except `download`/`upload` and the hardware side of `program` works
-without a radio. You can build and validate a `proposed.csv` entirely offline,
-and run `program <image.img> proposed.csv` (no `--port`) as a pure dry-run
-against a saved image. Use this to prepare and review before the user connects
-hardware.
+Everything except `download`/`upload`/`bootscreen --confirm` and the hardware
+side of `program` works without a radio. You can build and validate a
+`proposed.csv` entirely offline, run `program <image.img> proposed.csv` (no
+`--port`) as a pure dry-run against a saved image, and dry-run
+`bootscreen upload` to confirm an image scales cleanly — all before the user
+connects hardware.
