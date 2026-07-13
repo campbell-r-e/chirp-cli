@@ -54,6 +54,11 @@ jobs:
           echo "Fork master:    $(git rev-parse --short origin/${BASE_BRANCH})"
           echo "Upstream master: ${upstream_sha}"
 
+          # Auto-resolve fork-owned files (marked `merge=ours` in
+          # .gitattributes, e.g. setup.py and py3-test.yaml) by keeping the
+          # fork's version. Other conflicts still fail the merge below.
+          git config merge.ours.driver true
+
           # Start the build branch from the fork's latest master, then merge
           # the latest upstream master into it.
           git checkout -B "$BUILD_BRANCH" "origin/${BASE_BRANCH}"

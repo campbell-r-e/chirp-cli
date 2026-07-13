@@ -7,7 +7,7 @@ setup(name='chirp',
       include_package_data=True,
       version=0,
       url='https://chirp.danplanet.com',
-      python_requires=">=3.10,<4",
+      python_requires=">=3.12,<4",
       install_requires=[
           'pyserial',
           'requests',

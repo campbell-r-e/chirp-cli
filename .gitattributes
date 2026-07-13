@@ -1,0 +1,12 @@
+# Fork-owned files: always keep THIS fork's version when merging upstream
+# CHIRP (kk7ds/chirp). These carry the fork's Python-3.12-only policy, which
+# deliberately diverges from upstream, so an upstream edit to them must not
+# win a merge.
+#
+# The `ours` merge driver keeps our version. It only takes effect where the
+# driver is configured (`git config merge.ours.driver true`) -- the
+# upstream-build workflow does this in CI. To get the same behavior on local
+# merges, run that git config once; otherwise git falls back to a normal
+# 3-way merge and you resolve by hand.
+/setup.py                             merge=ours
+/.github/workflows/py3-test.yaml      merge=ours
