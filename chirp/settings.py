@@ -339,7 +339,7 @@ class RadioSettingValueString(RadioSettingValue):
 
 
 class RadioSettingValueFile(RadioSettingValueString):
-    """A file-path setting — renders as a text field with a Browse button."""
+    """A file-path setting - renders as a text field with a Browse button."""
 
     def __init__(self, current="",
                  wildcard="All files (*.*)|*.*"):
@@ -354,6 +354,9 @@ class RadioSettingValueFile(RadioSettingValueString):
         value = value.strip()
         if len(value) > 512:
             raise InvalidValueError("Path too long (max 512 chars)")
+        # Bypass RadioSettingValueString's ASCII-only charset check on
+        # purpose: file paths can contain non-ASCII characters. Call the
+        # grandparent so length is still bounded but the charset is not.
         RadioSettingValue.set_value(self, value)
 
 

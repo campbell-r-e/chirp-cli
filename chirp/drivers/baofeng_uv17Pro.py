@@ -227,7 +227,7 @@ def _upload(radio):
     return data
 
 
-# Boot screen upload — BF5RM / AR-5RM family (160×128 color display)
+# Boot screen upload - BF5RM / AR-5RM family (160x128 color display)
 
 _BS_FRAME_HDR = 0xA5
 _BS_CMD_SHAKE = 0x02
@@ -240,6 +240,10 @@ _BS_ERASE_ID = 17668    # 0x4504
 _BS_WIDTH = 160
 _BS_HEIGHT = 128
 _BS_CHUNK = 1024
+# Upper bound on a source image dimension. The boot screen is only 160x128;
+# this rejects a corrupt or hostile file whose declared size would otherwise
+# drive a huge pure-Python pixel loop (OOM/hang) before we downscale.
+_BS_MAX_SRC = 4096
 
 
 def _bs_packet(cmd, pkg_id, payload):
@@ -263,12 +267,14 @@ def _bs_recv(pipe, timeout=5.0):
     """Read one framed response; returns (cmd_byte, payload) or raises."""
     deadline = time.time() + timeout
     # Scan byte-by-byte for the frame header, then read exact field lengths.
-    pipe.timeout = 0.05
     while time.time() < deadline:
+        # Reset to the short scan timeout every iteration: a prior partial
+        # read may have left the long field-read timeout in place.
+        pipe.timeout = 0.05
         b = pipe.read(1)
         if not b or b[0] != _BS_FRAME_HDR:
             continue
-        # Header found — read cmd(1) + pkg_id(2) + payload_len(2)
+        # Header found - read cmd(1) + pkg_id(2) + payload_len(2)
         pipe.timeout = max(0.1, deadline - time.time())
         hdr = pipe.read(5)
         if len(hdr) < 5:
@@ -299,31 +305,50 @@ def _bs_read_bmp(path):
     """
     Read any 24-bit BMP and return a list-of-rows of (r,g,b) tuples,
     plus (width, height).  No external dependencies.
+
+    Treats the input as untrusted: every malformed/oversize/truncated case
+    raises errors.RadioError with a clear message rather than leaking a raw
+    struct/index error to the caller.
     """
-    with open(path, 'rb') as f:
-        raw = f.read()
-    if raw[:2] != b'BM':
+    try:
+        with open(path, 'rb') as f:
+            raw = f.read()
+    except OSError as e:
+        raise errors.RadioError("Boot screen: cannot read %r: %s" % (path, e))
+    if len(raw) < 34 or raw[:2] != b'BM':
         raise errors.RadioError("Boot screen: not a valid BMP file")
-    px_off = struct.unpack_from('<I', raw, 10)[0]
-    width = struct.unpack_from('<i', raw, 18)[0]
-    height = struct.unpack_from('<i', raw, 22)[0]
-    bpp = struct.unpack_from('<H', raw, 28)[0]
+    try:
+        px_off = struct.unpack_from('<I', raw, 10)[0]
+        width = struct.unpack_from('<i', raw, 18)[0]
+        height = struct.unpack_from('<i', raw, 22)[0]
+        bpp = struct.unpack_from('<H', raw, 28)[0]
+    except struct.error as e:
+        raise errors.RadioError("Boot screen: corrupt BMP header: %s" % e)
     if bpp != 24:
         raise errors.RadioError(
-            "Boot screen: unsupported format — BMP must be 24-bit RGB "
+            "Boot screen: unsupported format - BMP must be 24-bit RGB "
             "(got %d-bit). Re-save as a 24-bit BMP." % bpp)
     flip = height > 0
     height = abs(height)
+    if width <= 0 or height <= 0:
+        raise errors.RadioError(
+            "Boot screen: invalid BMP dimensions (%dx%d)" % (width, height))
+    if width > _BS_MAX_SRC or height > _BS_MAX_SRC:
+        raise errors.RadioError(
+            "Boot screen: BMP too large (%dx%d; max %d px per side)"
+            % (width, height, _BS_MAX_SRC))
     row_sz = (width * 3 + 3) & ~3
+    # The declared geometry must actually fit in the file. This is what stops
+    # a hostile file that declares huge dimensions in a tiny payload.
+    if px_off < 0 or px_off + row_sz * height > len(raw):
+        raise errors.RadioError(
+            "Boot screen: BMP pixel data is truncated or inconsistent with "
+            "its declared %dx%d size" % (width, height))
     rows = []
     for y in range(height):
-        row = []
         off = px_off + y * row_sz
-        for x in range(width):
-            b = raw[off + x * 3]
-            g = raw[off + x * 3 + 1]
-            r = raw[off + x * 3 + 2]
-            row.append((r, g, b))
+        row = [(raw[off + x * 3 + 2], raw[off + x * 3 + 1], raw[off + x * 3])
+               for x in range(width)]
         rows.append(row)
     if flip:
         rows.reverse()
@@ -357,7 +382,7 @@ def _bs_rows_to_rgb565(rows):
 def _bs_image_to_rgb565(img_path):
     """
     Convert any image to RGB565 LE bytes sized for the radio boot screen
-    (_BS_WIDTH × _BS_HEIGHT).  Auto-scales if the source is a different size.
+    (_BS_WIDTH x _BS_HEIGHT).  Auto-scales if the source is a different size.
     Reads 24-bit BMP natively; all other formats require Pillow.
     Output is padded to a whole number of _BS_CHUNK-byte blocks.
     """
@@ -373,10 +398,22 @@ def _bs_image_to_rgb565(img_path):
     else:
         if not _PIL_AVAILABLE:
             raise errors.RadioError(
-                "Boot screen: unsupported format — only 24-bit BMP files "
+                "Boot screen: unsupported format - only 24-bit BMP files "
                 "are supported. Convert the image to a 24-bit BMP and "
                 "try again.")
-        img = _PILImage.open(img_path).convert('RGB')
+        try:
+            img = _PILImage.open(img_path)
+            img.load()
+            img = img.convert('RGB')
+        except errors.RadioError:
+            raise
+        except Exception as e:
+            raise errors.RadioError(
+                "Boot screen: cannot read image %r: %s" % (img_path, e))
+        if img.width > _BS_MAX_SRC or img.height > _BS_MAX_SRC:
+            raise errors.RadioError(
+                "Boot screen: image too large (%dx%d; max %d px per side)"
+                % (img.width, img.height, _BS_MAX_SRC))
         if img.width != _BS_WIDTH or img.height != _BS_HEIGHT:
             LOG.info("Boot screen: scaling image from %dx%d to %dx%d",
                      img.width, img.height, _BS_WIDTH, _BS_HEIGHT)
@@ -431,6 +468,21 @@ def _bs_raw_handshake(pipe):
     return False
 
 
+def _bs_framed_handshake(pipe, handshake_pkt, attempts=5):
+    """Send the PROGRAM framed handshake, retrying. True if the radio acks."""
+    pipe.reset_input_buffer()
+    for attempt in range(attempts):
+        pipe.write(handshake_pkt)
+        try:
+            _bs_expect(pipe, _BS_CMD_SHAKE, "HANDSHAKE", timeout=1.5)
+            return True
+        except errors.RadioError:
+            LOG.debug("Boot screen HANDSHAKE no response (attempt %d/%d)",
+                      attempt + 1, attempts)
+            pipe.reset_input_buffer()
+    return False
+
+
 def _upload_boot_screen(radio, img_data):
     """
     Upload pre-converted RGB565 image data to the radio using the dedicated
@@ -438,6 +490,26 @@ def _upload_boot_screen(radio, img_data):
     upload.  Uses the already-open radio.pipe serial port.
     """
     total = len(img_data) // _BS_CHUNK
+    pipe = radio.pipe
+    # Remember the caller's serial state; the channel-programming session that
+    # follows reuses this same pipe, so restore it on the way out.
+    saved_timeout = pipe.timeout
+    try:
+        saved_lines = (pipe.dtr, pipe.rts)
+    except Exception:
+        saved_lines = None
+    try:
+        _upload_boot_screen_inner(radio, img_data, total)
+    finally:
+        try:
+            pipe.timeout = saved_timeout
+            if saved_lines is not None:
+                pipe.dtr, pipe.rts = saved_lines
+        except Exception:
+            pass
+
+
+def _upload_boot_screen_inner(radio, img_data, total):
     pipe = radio.pipe
     pipe.dtr = True
     pipe.rts = True
@@ -448,7 +520,7 @@ def _upload_boot_screen(radio, img_data):
     status.msg = "Boot screen: connecting..."
     radio.status_fn(status)
 
-    # 1. Raw handshake: "PROGRAMBFNORMALU" → 0x06 → 0x44 ('D')
+    # 1. Raw handshake: "PROGRAMBFNORMALU" -> 0x06 -> 0x44 ('D')
     for attempt in range(5):
         if _bs_raw_handshake(pipe):
             break
@@ -456,42 +528,21 @@ def _upload_boot_screen(radio, img_data):
         time.sleep(0.5)
     else:
         raise errors.RadioError(
-            "Boot screen: radio not responding — check cable and port")
+            "Boot screen: radio not responding - check cable and port")
 
     status.cur = 1
     status.msg = "Boot screen: handshake OK"
     radio.status_fn(status)
 
-    # 2. PROGRAM framed handshake — retry up to 5 times.
-    # The radio may need up to ~5 seconds to enter picture mode after 0x44.
+    # 2. PROGRAM framed handshake. The radio may need a few seconds to enter
+    # picture mode after 0x44; retry, and if it still won't ack, redo the raw
+    # handshake once and try the framed handshake again.
     handshake_pkt = _bs_packet(_BS_CMD_SHAKE, 0, b"PROGRAM")
-    pipe.reset_input_buffer()
-    hs_ok = False
-    for hs_attempt in range(5):
-        pipe.write(handshake_pkt)
-        try:
-            _bs_expect(pipe, _BS_CMD_SHAKE, "HANDSHAKE", timeout=1.5)
-            hs_ok = True
-            break
-        except errors.RadioError:
-            LOG.debug("Boot screen HANDSHAKE no response (attempt %d/5)",
-                      hs_attempt + 1)
-            pipe.reset_input_buffer()
+    hs_ok = _bs_framed_handshake(pipe, handshake_pkt)
     if not hs_ok:
-        # Last resort: redo the raw handshake entirely and retry once more
         LOG.debug("Boot screen: retrying full handshake sequence")
         if _bs_raw_handshake(pipe):
-            pipe.reset_input_buffer()
-            for hs_attempt in range(5):
-                pipe.write(handshake_pkt)
-                try:
-                    _bs_expect(pipe, _BS_CMD_SHAKE, "HANDSHAKE", timeout=1.5)
-                    hs_ok = True
-                    break
-                except errors.RadioError:
-                    LOG.debug("Boot screen HANDSHAKE retry2 attempt %d/5",
-                              hs_attempt + 1)
-                    pipe.reset_input_buffer()
+            hs_ok = _bs_framed_handshake(pipe, handshake_pkt)
     if not hs_ok:
         raise errors.RadioError(
             "Boot screen upload timed out waiting for radio")
@@ -548,7 +599,7 @@ def _upload_boot_screen(radio, img_data):
     LOG.info("Boot screen upload complete (%d bytes)", len(img_data))
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# ---------------------------------------------------------------------------
 
 @directory.register
 class UV17Pro(bfc.BaofengCommonHT):
@@ -2076,11 +2127,11 @@ class BF5RM(UV17Pro):
                         "|*.bmp;*.png;*.jpg;*.jpeg"
                         "|BMP files (*.bmp)|*.bmp"
                         "|All files (*.*)|*.*")
-            label = ("Boot screen image — auto-scaled to 160\u00d7128"
+            label = ("Boot screen image - auto-scaled to 160\u00d7128"
                      " on upload (.bmp, .png, .jpg)")
         else:
             wildcard = "BMP files (*.bmp)|*.bmp|All files (*.*)|*.*"
-            label = ("Boot screen image — auto-scaled to 160\u00d7128"
+            label = ("Boot screen image - auto-scaled to 160\u00d7128"
                      " on upload (.bmp only)")
 
         val = RadioSettingValueFile(
