@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Warble app icon">
+  <title>Warble</title>
+  <defs>
+    <radialGradient id="tile" cx="70%" cy="12%" r="120%">
+      <stop offset="0" stop-color="#17293b"/>
+      <stop offset="1" stop-color="#0C131D"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#tile)"/>
+  <!-- mark: 116x104 space scaled ~2.59x, centered -->
+  <g transform="translate(106,122) scale(2.586)" fill="#ECA53E">
+    <!-- song / broadcast arcs -->
+    <g fill="none" stroke="#ECA53E" stroke-width="3" stroke-linecap="round">
+      <path d="M92 34 q8 -3 8 -13" opacity=".92"/>
+      <path d="M96 39 q14 -5 13 -22" opacity=".55"/>
+      <path d="M100 44 q20 -7 18 -31" opacity=".30"/>
+    </g>
+    <!-- tail (up-cocked) -->
+    <path d="M30 52 L4 31 L27 66 Z"/>
+    <!-- body + head -->
+    <circle cx="45" cy="61" r="23"/>
+    <circle cx="62" cy="44" r="14"/>
+    <!-- beak -->
+    <path d="M75 41 L91 37 L76 49 Z"/>
+    <!-- wing (knockout to tile) -->
+    <path d="M37 57 q11 6 6 18" fill="none" stroke="#0C131D" stroke-width="3.4" stroke-linecap="round" opacity=".55"/>
+    <!-- eye (knockout to tile) -->
+    <circle cx="64" cy="41" r="2.5" fill="#0C131D"/>
+  </g>
+</svg>

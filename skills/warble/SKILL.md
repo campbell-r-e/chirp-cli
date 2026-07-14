@@ -1,16 +1,16 @@
 ---
-name: chirpcli
-description: Safely program an amateur/GMRS radio for a location using CHIRP's chirpcli. Use when the user wants to program, load, or set up channels/repeaters on a radio (e.g. "program my UV-5R for the Seattle area", "add GMRS channels to my Baofeng", "back up my radio", "load NOAA weather channels"), edit a radio setting (e.g. "turn off the beep", "set the squelch"), or set a radio's boot/startup screen image (e.g. "put this picture on my 5RM's boot screen"). Orchestrates chirpcli's JSON commands: back up, query area repeaters, build+validate a channel list, then dry-run and write; edit the settings tree on an image; and upload an auto-scaled boot-screen image on supported radios. Never writes to hardware without an explicit confirmed step.
+name: warble
+description: Safely program an amateur/GMRS radio for a location using CHIRP's warble. Use when the user wants to program, load, or set up channels/repeaters on a radio (e.g. "program my UV-5R for the Seattle area", "add GMRS channels to my Baofeng", "back up my radio", "load NOAA weather channels"), edit a radio setting (e.g. "turn off the beep", "set the squelch"), or set a radio's boot/startup screen image (e.g. "put this picture on my 5RM's boot screen"). Orchestrates warble's JSON commands: back up, query area repeaters, build+validate a channel list, then dry-run and write; edit the settings tree on an image; and upload an auto-scaled boot-screen image on supported radios. Never writes to hardware without an explicit confirmed step.
 ---
 
-# chirpcli — program a radio for an area, safely
+# warble — program a radio for an area, safely
 
-`chirpcli` is a JSON-first CLI over CHIRP's radio engine. This skill sequences
+`warble` is a JSON-first CLI over CHIRP's radio engine. This skill sequences
 its commands to fulfil requests like *"program my UV-5R for the Seattle area."*
 
 **You carry no radio logic.** Every safety property — no out-of-band channel,
 no write without confirmation, auto-backup, per-channel validation — is
-enforced by `chirpcli` itself. Your job is to sequence commands, read their
+enforced by `warble` itself. Your job is to sequence commands, read their
 JSON, branch on exit codes, and get explicit human sign-off before any write.
 
 ## Golden rules (do not violate)
@@ -29,16 +29,16 @@ JSON, branch on exit codes, and get explicit human sign-off before any write.
    `radios detect` or ask; a wrong model is a wrong (possibly out-of-band)
    write.
 
-## Invoking chirpcli
+## Invoking warble
 
-Run via the `chirpcli` console script if installed, otherwise
-`python -m chirp.cli.app`. It needs a Python 3.12 environment with CHIRP's
-dependencies (`pyserial`, `requests`, `lark`, `Pillow`, …) installed. Every
-command
-accepts `--json` immediately after the program name:
+Run via the `warble` console script if installed, otherwise
+`python -m chirp.cli.app`. (The older `chirpcli` command is still installed as
+an alias for `warble`, so either name works.) It needs a Python 3.12
+environment with the dependencies (`pyserial`, `requests`, `lark`, `Pillow`, …)
+installed. Every command accepts `--json` immediately after the program name:
 
 ```
-chirpcli --json <command> [args]
+warble --json <command> [args]
 ```
 
 Read `references/cli-reference.md` for the full command/flag surface and the
@@ -51,7 +51,7 @@ Do these in order. Stop and report if any step returns a non-zero exit code.
 
 1. **Identify the radio and port.** Ask for the model (e.g. `Baofeng_UV-5R`)
    and serial port (e.g. `/dev/tty.usbserial-*`, `COM5`). Confirm the model
-   string against `chirpcli --json radios list --vendor <prefix>`. Optionally
+   string against `warble --json radios list --vendor <prefix>`. Optionally
    `radios detect --radio <family> --port <port>` to pin the exact variant.
 
 2. **Back up first.** `download --radio <MODEL> --port <PORT> -o backup.img`.
