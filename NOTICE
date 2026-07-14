@@ -1,0 +1,17 @@
+Warble
+Copyright 2026 Campbell Reed and contributors
+
+Warble is a fork of CHIRP, created by Dan Smith (KK7DS) and the CHIRP
+contributors, and is distributed under the GNU General Public License,
+version 3.0 only (GPL-3.0-only), the same license as CHIRP.
+
+Upstream CHIRP: https://chirpmyradio.com  (https://github.com/kk7ds/chirp)
+
+All upstream copyright notices in the source files are retained unchanged. The
+importable Python package remains named "chirp" so that upstream driver and
+source updates continue to merge cleanly; "Warble" is the product/distribution
+name only.
+
+"CHIRP" names the upstream project solely to credit that heritage. This project
+is an independent fork and is not endorsed by or affiliated with the CHIRP
+project or its authors.
