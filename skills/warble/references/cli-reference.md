@@ -1,7 +1,7 @@
-# chirpcli — command & contract reference
+# warble — command & contract reference
 
-Complete surface of the `chirpcli` CLI. All examples assume `--json` right
-after the program name. Invoke as `chirpcli` (installed console script) or
+Complete surface of the `warble` CLI. All examples assume `--json` right
+after the program name. Invoke as `warble` (installed console script) or
 `python -m chirp.cli.app`.
 
 ## Output envelope
