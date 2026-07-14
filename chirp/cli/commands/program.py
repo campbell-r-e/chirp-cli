@@ -51,19 +51,30 @@ def register(sub):
 
 
 def _open_destination(args):
-    """Return (dst_radio, is_hardware, label)."""
+    """Return (dst_radio, is_hardware, label).
+
+    For a hardware write we base the destination on the provided ``current``
+    image rather than reading the live radio first. Clone-mode Baofengs (the
+    baofeng_uv17Pro family: UV-5RM, etc.) cannot do a download immediately
+    followed by an upload in one serial session -- the upload's re-ident
+    returns "Unexpected response from radio". So we mirror the GUI: edit an
+    image, then open the port only for ``sync_out`` (done later in
+    :func:`cmd_program`). The skill workflow downloads a fresh backup right
+    before ``program``, so that image is the current radio state.
+    """
     if args.port:
         if not args.radio:
             raise CliError("--radio is required with --port",
                            code="usage", exit_code=EXIT_USAGE)
         rclass = radio_io.resolve_radio_class(args.radio)
-        dst = rclass(radio_io.open_serial(args.port, rclass.BAUD_RATE))
-        if isinstance(dst, chirp_common.CloneModeRadio):
-            try:
-                dst.sync_in()          # need the current image before writing
-            except Exception as e:
-                raise CliError("failed to read current image: %s" % e,
-                               code="hardware", exit_code=EXIT_HARDWARE)
+        dst = radio_io.radio_from_image(args.current)
+        # Guard: the base image must be for the model we're about to write, or
+        # we'd push a wrong (possibly out-of-band) layout to the radio.
+        if not isinstance(dst, rclass):
+            raise CliError(
+                "current image is %s, not the requested --radio %s" % (
+                    dst.__class__.__name__, args.radio),
+                code="usage", exit_code=EXIT_USAGE)
         return dst, True, args.radio
     dst = radio_io.radio_from_image(args.current)
     label = args.radio or getattr(dst, "MODEL", None) or "image"
@@ -132,6 +143,10 @@ def cmd_program(args):
         for dmem in plan:
             dst.set_memory(dmem)
         if is_hardware and isinstance(dst, chirp_common.CloneModeRadio):
+            # Open the port only now, for the write: a single upload-only
+            # session the radio's clone protocol accepts (see
+            # _open_destination for why we don't sync_in first).
+            dst.set_pipe(radio_io.open_serial(args.port, dst.BAUD_RATE))
             dst.sync_out()
         elif not is_hardware:
             dst.save_mmap(args.current)     # persist edits back to the image
