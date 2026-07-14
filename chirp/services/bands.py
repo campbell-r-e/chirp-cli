@@ -16,11 +16,12 @@
 """Friendly amateur/GMRS band names -> (lo_hz, hi_hz) tuples.
 
 RepeaterBook's ``bands`` param is a list of ``(lo, hi)`` Hz tuples. The GUI
-derives these from ``bandplan.BandPlans``; a small static map keeps the CLI
-dependency-light. Revisit if we ever need full band-plan fidelity.
+derives these from ``bandplan.BandPlans``; this small static map keeps the
+headless service (and the CLI on top of it) dependency-light. Revisit if we
+ever need full band-plan fidelity.
 """
 
-from chirp.cli.output import CliError, EXIT_USAGE
+from chirp.services.errors import UsageError
 
 BANDS = {
     "10m":   (28_000_000,    29_700_000),
@@ -35,14 +36,16 @@ BANDS = {
 
 
 def parse_bands(spec):
-    """Parse a comma-separated band spec ("2m,70cm") into (lo, hi) tuples."""
+    """Parse a comma-separated band spec ("2m,70cm") into (lo, hi) tuples.
+
+    :raises chirp.services.errors.UsageError: on an unknown band name.
+    """
     if not spec:
         return []
     out = []
     for name in (s.strip().lower() for s in spec.split(",") if s.strip()):
         if name not in BANDS:
-            raise CliError(
-                "unknown band %r (known: %s)" % (name, ", ".join(BANDS)),
-                code="usage", exit_code=EXIT_USAGE)
+            raise UsageError(
+                "unknown band %r (known: %s)" % (name, ", ".join(BANDS)))
         out.append(BANDS[name])
     return out

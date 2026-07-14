@@ -42,6 +42,7 @@ sys.modules['builtins']._ = lambda x: x  # type: ignore[attr-defined]
 
 from chirp import logger, directory              # noqa: E402
 from chirp.cli import output                      # noqa: E402
+from chirp.services import errors as services_errors  # noqa: E402
 from chirp.cli.commands import (                  # noqa: E402
     radios, download, upload, query, channels, program, bootscreen, config)
 
@@ -76,6 +77,11 @@ def main(argv=None):
         return emit.ok(data)
     except output.CliError as e:
         return emit.fail(e)
+    except services_errors.ServiceError as e:
+        # Safety net: any service error a handler didn't explicitly wrap still
+        # renders on the stable exit-code contract instead of falling through
+        # to the generic "internal" catch-all below.
+        return emit.fail(output.cli_error(e))
     except KeyboardInterrupt:
         return emit.fail(output.CliError(
             "interrupted", code="interrupted", exit_code=1))

@@ -32,6 +32,7 @@ from chirp.sources import przemienniki_net
 from chirp.sources import przemienniki_eu
 from chirp.sources import mapy73pl
 from chirp.sources import amsats
+from chirp.services import query as query_svc
 from chirp.wxui import common
 from chirp.wxui import config
 
@@ -524,21 +525,22 @@ class RepeaterBookQueryDialog(QuerySourceDialog):
 
     def get_params(self):
         service = self._service.GetStringSelection()
-        return {
-            'country': self._country.GetStringSelection(),
-            'state': self._state.GetStringSelection(),
-            'lat': self._lat.GetValue(),
-            'lon': self._lon.GetValue(),
-            'dist': self._dist.GetValue(),
-            'filter': self._search.GetValue(),
-            'bands': self._limit_bands,
-            'modes': self._limit_modes,
-            'service': 'gmrs' if service == _('GMRS') else '',
-            'service_display': self._service.GetStringSelection(),
-            'fmconv': self._fmconv.IsChecked(),
-            'openonly': self._openonly.IsChecked(),
-            'cached': self._cached.IsChecked(),
-        }
+        # Build the do_fetch params through the shared service so the GUI and
+        # the CLI can't drift on the RepeaterBook param schema.
+        return query_svc.build_repeaterbook_params(
+            country=self._country.GetStringSelection(),
+            state=self._state.GetStringSelection(),
+            lat=self._lat.GetValue(),
+            lon=self._lon.GetValue(),
+            dist=self._dist.GetValue(),
+            filter=self._search.GetValue(),
+            bands=self._limit_bands,
+            modes=self._limit_modes,
+            service='gmrs' if service == _('GMRS') else '',
+            service_display=service,
+            fmconv=self._fmconv.IsChecked(),
+            openonly=self._openonly.IsChecked(),
+            cached=self._cached.IsChecked())
 
 
 class DMRMARCQueryDialog(QuerySourceDialog):
