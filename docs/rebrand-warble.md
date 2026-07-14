@@ -14,6 +14,11 @@ Deliberately deferred (with reasons), not oversights:
 - **`chirpmyradio.com` links inside `chirp/drivers/**` and `chirp/sources/**`**
   — functional links in upstream files; rewriting them would break upstream
   merges. Left as-is.
+- **`flathub/` submission assets + full AppStream id rename** — the flatpak
+  app-id must be a namespace you control and needs a real flatpak build to
+  validate; the desktop-file/metainfo ids are also cross-referenced by the snap
+  path. In-tree branding (app `Name`, summary, URLs) is updated now; the id
+  rename + flathub submission is a packaging follow-up.
 
 ## 1. Decision summary
 
