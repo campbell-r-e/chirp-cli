@@ -22,7 +22,7 @@ from tests.unit import base
 from chirp import chirp_common, directory
 from chirp.cli import app
 from chirp.cli.commands import program
-from chirp.cli.output import CliError, EXIT_VALIDATION
+from chirp.cli.output import CliError, EXIT_VALIDATION, EXIT_USAGE
 
 IMG = os.path.join(os.path.dirname(__file__), '..', 'images',
                    'Baofeng_UV-5R.img')
@@ -114,3 +114,43 @@ class TestCliProgram(base.BaseTest):
              "--confirm", "--no-backup"], dst)
         self.assertIsNone(data["backup"])
         self.assertIn('set_memory', self.calls)
+
+    # ---- hardware write path (--port) -----------------------------------
+    def _run_hw(self, argv, dst):
+        args = self.parser.parse_args(["--json", "program", *argv])
+        with mock.patch.object(program.radio_io, 'radio_from_image',
+                               return_value=dst), \
+             mock.patch.object(program.radio_io, 'open_serial',
+                               return_value=mock.MagicMock(name='serial')):
+            return args.func(args)
+
+    # ---- invariant 4: a hardware write must NOT read the radio first -----
+    def test_hardware_write_uploads_without_reading_first(self):
+        # These clone-mode Baofengs choke ("Unexpected response from radio")
+        # if a download is immediately followed by an upload in one session.
+        # The write must be sourced from the provided image: no sync_in, one
+        # sync_out, with the port attached only for the write.
+        dst = self._recording_dst()
+        dst.set_pipe = lambda *a, **k: self.calls.append('set_pipe')
+        data = self._run_hw(
+            [self.img, self._proposed(146520000, 446000000),
+             "--radio", MODEL, "--port", "/dev/null", "--confirm",
+             "--backup", os.path.join(self.tempdir, 'b.img')], dst)
+        self.assertEqual(data["written"], 2)
+        self.assertNotIn('sync_in', self.calls)
+        self.assertIn('sync_out', self.calls)
+        # Port attached (set_pipe) before the upload (sync_out).
+        self.assertIn('set_pipe', self.calls)
+        self.assertLess(self.calls.index('set_pipe'),
+                        self.calls.index('sync_out'))
+
+    # ---- invariant 5: wrong-model base image is refused, not written -----
+    def test_hardware_rejects_mismatched_image_model(self):
+        dst = self._recording_dst()   # a Baofeng_UV-5R image
+        with self.assertRaises(CliError) as cm:
+            self._run_hw(
+                [self.img, self._proposed(146520000),
+                 "--radio", "Baofeng_5RM", "--port", "/dev/null",
+                 "--confirm"], dst)
+        self.assertEqual(cm.exception.exit_code, EXIT_USAGE)
+        self.assertNotIn('sync_out', self.calls)
