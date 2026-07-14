@@ -1,10 +1,12 @@
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=64", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "chirp"
-version = "0.1.0"
+# Version is derived from git by setuptools-scm (see [tool.setuptools_scm]),
+# so it can never silently go stale the way a hardcoded literal does.
+dynamic = ["version"]
 description = "A cross-platform cross-radio programming tool"
 requires-python = ">=3.12,<4"
 urls = { Homepage = "https://chirp.danplanet.com" }
@@ -39,3 +41,13 @@ include = ["chirp*"]
 
 [tool.setuptools]
 include-package-data = true
+
+[tool.setuptools_scm]
+# The legacy release tags (release_0_4_0, ...) are underscore-separated and not
+# PEP 440, so they are deliberately ignored: only conventional v-prefixed tags
+# (v0.5.0, v0.5.0rc1, ...) drive the version. Until such a tag is cut, the
+# version is derived from commit distance on top of the last release lineage;
+# fallback_version covers building from an sdist with no .git.
+tag_regex = "^v(?P<version>\\d+\\.\\d+\\.\\d+.*)$"
+git_describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--match", "v[0-9]*"]
+fallback_version = "0.4.0.dev0"
