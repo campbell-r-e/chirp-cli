@@ -19,12 +19,31 @@ Central place to open radios from an image, a serial port, or a CSV, reusing
 the exact serial pattern from ``chirp/cli/main.py``.
 """
 
+import logging
 import os
 
 import serial
 
 from chirp import directory, chirp_common
 from chirp.cli.output import CliError, EXIT_NOTFOUND, EXIT_HARDWARE
+
+LOG = logging.getLogger("chirpcli.radio_io")
+
+
+def _attach_log(pipe):
+    """Ensure the serial pipe has a ``log(message)`` method.
+
+    Some drivers (e.g. the baofeng_uv17Pro family used by the UV-5RM) call
+    ``radio.pipe.log(...)`` to annotate a serial trace. The GUI always wraps
+    its port in ``chirp.wxui.serialtrace.SerialTrace``, whose ``log`` is a
+    no-op when no trace file is active, so those calls are safe there. The CLI
+    opens a bare ``serial.Serial``, which has no ``log`` -- provide one here
+    (routing to the debug log) so the same drivers work headless, without
+    importing anything from the wx GUI.
+    """
+    if not hasattr(pipe, "log"):
+        pipe.log = lambda message: LOG.debug("serial: %s", message)
+    return pipe
 
 
 def resolve_radio_class(model):
@@ -47,7 +66,7 @@ def open_serial(port, baud):
             s.open()
         else:
             s = serial.Serial(port=port, baudrate=baud, timeout=0.5)
-        return s
+        return _attach_log(s)
     except Exception as e:
         raise CliError("cannot open serial port %r: %s" % (port, e),
                        code="hardware", exit_code=EXIT_HARDWARE)
