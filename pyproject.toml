@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chirp"
+version = "0.1.0"
+description = "A cross-platform cross-radio programming tool"
+requires-python = ">=3.12,<4"
+urls = { Homepage = "https://chirp.danplanet.com" }
+
+# Headless core: everything chirpcli / the service layer needs. Deliberately
+# NO wxPython here so `pip install chirp` yields a working CLI on any platform;
+# the GUI's heavy dependency is opt-in via the [gui] extra below.
+dependencies = [
+    "pyserial",
+    "requests",
+    "yattag",
+    "suds",
+    "lark",
+    "Pillow",
+]
+
+[project.optional-dependencies]
+# The wxPython GUI. `pip install chirp[gui]` (or the legacy alias [wx]).
+gui = ["wxPython"]
+wx = ["wxPython"]
+
+[project.scripts]
+# GUI entry point (needs the [gui] extra).
+chirp = "chirp.wxui:chirpmain"
+# Headless entry points -- work with the base install, no wxPython required.
+chirpc = "chirp.cli.main:main"
+chirpcli = "chirp.cli.app:main"
+experttune = "chirp.cli.experttune:main"
+
+[tool.setuptools.packages.find]
+include = ["chirp*"]
+
+[tool.setuptools]
+include-package-data = true

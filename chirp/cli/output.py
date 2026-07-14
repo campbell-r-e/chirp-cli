@@ -33,6 +33,17 @@ EXIT_NETWORK = 5        # query / source failure
 EXIT_NOTFOUND = 6       # unknown radio model, missing file, unknown stock
 
 
+# Map a service-layer error ``code`` onto a process exit code. Anything not
+# listed falls back to exit 1 (generic error).
+_CODE_TO_EXIT = {
+    "usage": EXIT_USAGE,
+    "validation": EXIT_VALIDATION,
+    "hardware": EXIT_HARDWARE,
+    "network": EXIT_NETWORK,
+    "not_found": EXIT_NOTFOUND,
+}
+
+
 class CliError(Exception):
     """Raised anywhere in a command; caught by app.main and rendered.
 
@@ -49,6 +60,19 @@ class CliError(Exception):
         self.code = code
         self.exit_code = exit_code
         self.details = details or []
+
+
+def cli_error(service_error):
+    """Translate a :class:`chirp.services.errors.ServiceError` into a CliError.
+
+    Keeps the machine contract (stable ``code`` + exit code) in one place so
+    command handlers can just ``raise output.cli_error(e)`` when a service call
+    fails.
+    """
+    return CliError(service_error.message,
+                    code=service_error.code,
+                    exit_code=_CODE_TO_EXIT.get(service_error.code, 1),
+                    details=service_error.details)
 
 
 class Emitter:
