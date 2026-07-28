@@ -74,7 +74,7 @@ driver_modules.update(set(deps))
 
 # Determine if any base modules have been changed that would necessitate
 # running all the driver tests
-exclude_mods = ('chirp/wxui', 'chirp/cli', 'chirp/sources', 'chirp/drivers',
+exclude_mods = ('chirp/cli', 'chirp/sources', 'chirp/drivers',
                 'chirp/locale', 'chirp/share', 'chirp/stock_configs',
                 'tools')
 base_modules = [mod for parent, mod in files_by_module
