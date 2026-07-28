@@ -63,13 +63,65 @@ jobs:
           # the latest upstream master into it.
           git checkout -B "$BUILD_BRANCH" "origin/${BASE_BRANCH}"
 
+          # This fork is CLI-only: the wxPython GUI and its packaging are
+          # deleted here but very much alive upstream. That produces two
+          # distinct failure modes, and both need handling.
+          mapfile -t drop_paths < <(
+            grep -vE '^[[:space:]]*(#|$)' .github/upstream-drop-paths.txt)
+          echo "Dropping ${#drop_paths[@]} upstream path(s) on this merge."
+
           if git merge --no-edit --no-ff "upstream/${UPSTREAM_BRANCH}" \
                -m "build: merge upstream/${UPSTREAM_BRANCH} ${upstream_sha} into ${BASE_BRANCH}"; then
             echo "Integrated upstream cleanly."
           else
-            git merge --abort || true
-            echo "::error::Cannot integrate upstream/${UPSTREAM_BRANCH} (${upstream_sha}) into ${BUILD_BRANCH}: merge conflict with fork changes. Resolve locally, then push ${BUILD_BRANCH}. The remote ${BUILD_BRANCH} was left unchanged."
-            exit 1
+            # Failure mode 1: modify/delete conflict. Upstream edited a file
+            # we deleted. .gitattributes merge=ours does not help -- that
+            # driver only fires on content conflicts in files present on both
+            # sides. Resolve by staying deleted, but ONLY if every unmerged
+            # path is one we deliberately dropped. A real conflict anywhere
+            # else must still stop the build.
+            unmerged=$(git diff --name-only --diff-filter=U)
+            if [ -z "$unmerged" ]; then
+              git merge --abort || true
+              echo "::error::Merge of upstream/${UPSTREAM_BRANCH} (${upstream_sha}) failed with no unmerged paths. The remote ${BUILD_BRANCH} was left unchanged."
+              exit 1
+            fi
+
+            # Unmerged paths that match a denylist pathspec are the ones we
+            # are allowed to resolve by deleting. git ls-files --unmerged
+            # prints "<mode> <sha> <stage>\t<path>", hence cut -f2.
+            unexpected=$(
+              comm -23 \
+                <(printf '%s\n' "$unmerged" | sort -u) \
+                <(git ls-files --unmerged -- "${drop_paths[@]}" \
+                    | cut -f2 | sort -u)
+            )
+            if [ -n "$unexpected" ]; then
+              git merge --abort || true
+              echo "::error::Cannot integrate upstream/${UPSTREAM_BRANCH} (${upstream_sha}) into ${BUILD_BRANCH}: merge conflict with fork changes outside the dropped GUI paths. Resolve locally, then push ${BUILD_BRANCH}. The remote ${BUILD_BRANCH} was left unchanged."
+              echo "::error::Conflicting paths:"
+              printf '  %s\n' $unexpected
+              exit 1
+            fi
+
+            echo "All conflicts are in dropped GUI paths; resolving as deleted:"
+            printf '  %s\n' $unmerged
+            git rm -rq --ignore-unmatch -- $unmerged
+            git commit -q -m "build: merge upstream/${UPSTREAM_BRANCH} ${upstream_sha} into ${BASE_BRANCH} (GUI paths dropped)"
+          fi
+
+          # Failure mode 2, and the dangerous one: upstream ADDS a file under
+          # a dropped path. There is no conflict, the merge succeeds, and the
+          # GUI partially reappears with nothing failing. So re-apply the
+          # deletions unconditionally after any successful merge -- this is
+          # not redundant with the conflict handling above.
+          git rm -rq --ignore-unmatch -- "${drop_paths[@]}"
+          if git diff --cached --quiet; then
+            echo "No upstream GUI paths reappeared."
+          else
+            echo "Upstream re-added these dropped paths; removing them again:"
+            git diff --cached --name-only --diff-filter=D | sed 's/^/  /'
+            git commit -q -m "build: drop upstream GUI paths"
           fi
 
           # Regenerated integration branch; overwrite the remote copy.
