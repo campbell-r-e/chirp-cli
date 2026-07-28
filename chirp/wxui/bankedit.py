@@ -20,7 +20,7 @@ import wx.grid
 
 from chirp import chirp_common
 from chirp.wxui import common
-from chirp.wxui import config
+from chirp import config
 from chirp.wxui import memedit
 
 CONF = config.get()

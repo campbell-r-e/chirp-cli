@@ -18,7 +18,7 @@ import wx.html
 import yattag
 
 from chirp.wxui import common
-from chirp.wxui import config
+from chirp import config
 from chirp.wxui import report
 
 CONF = config.get()

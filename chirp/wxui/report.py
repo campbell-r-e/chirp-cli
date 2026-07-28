@@ -27,7 +27,7 @@ except ImportError:
 
 from chirp import CHIRP_VERSION
 from chirp.sources import base
-from chirp.wxui import config
+from chirp import config
 
 CONF = config.get()
 LOG = logging.getLogger(__name__)

@@ -125,7 +125,7 @@ def chirpmain():
     logger.add_arguments(parser)
     args = parser.parse_args()
     logger.handle_options(args)
-    from chirp.wxui import config
+    from chirp import config
 
     if args.config_dir:
         try:

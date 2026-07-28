@@ -19,7 +19,7 @@ from tests.unit import base  # noqa
 from chirp import chirp_common  # noqa
 from chirp import directory  # noqa
 from chirp.wxui import clone  # noqa
-from chirp.wxui import config  # noqa
+from chirp import config  # noqa
 from chirp.wxui import radiothread  # noqa
 
 

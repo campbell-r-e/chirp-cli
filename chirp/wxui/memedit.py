@@ -34,7 +34,7 @@ from chirp.drivers import generic_csv
 from chirp import errors
 from chirp import import_logic
 from chirp import settings
-from chirp.wxui import config
+from chirp import config
 from chirp.wxui import common
 from chirp.wxui import developer
 from chirp.wxui import memquery

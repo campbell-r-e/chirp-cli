@@ -12,6 +12,12 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
+#
+# Relocated from chirp/wxui/config.py when the wxPython GUI was removed. It
+# only ever lived under wxui/ for historical reasons -- it imports no wx and
+# its surviving consumer is chirp/sources/radioreference.py. Upstream still
+# maintains it at the old path, so fixes there arrive as modify/delete
+# conflicts on chirp/wxui/config.py and have to be ported here by hand.
 
 import base64
 import binascii

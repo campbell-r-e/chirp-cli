@@ -33,7 +33,7 @@ from chirp import errors
 from chirp import logger
 from chirp import platform as chirp_platform
 from chirp import settings
-from chirp.wxui import config
+from chirp import config
 from chirp.wxui import radiothread
 
 LOG = logging.getLogger(__name__)

@@ -34,7 +34,7 @@ from chirp.sources import mapy73pl
 from chirp.sources import amsats
 from chirp.services import query as query_svc
 from chirp.wxui import common
-from chirp.wxui import config
+from chirp import config
 
 _ = wx.GetTranslation
 CONF = config.get()
