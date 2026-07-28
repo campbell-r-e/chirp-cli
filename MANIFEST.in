@@ -1,9 +1,3 @@
-include chirp/share/*.desktop
-include chirp/share/*.metainfo.xml
-include chirp/share/*.png
-include chirp/share/*.svg
-include chirp/share/*.ico
-include chirp/share/*.1
 include chirp/stock_configs/*
 include chirp/locale/*/LC_MESSAGES/*.mo
 exclude chirp/locale/*
