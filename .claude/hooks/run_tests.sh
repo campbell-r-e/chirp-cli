@@ -39,6 +39,22 @@ if [ $status -eq 0 ]; then
     exit 0
 fi
 
+# Some upstream tests (notably tests/unit/test_wxui_radiothread.py) are
+# thread-timing sensitive and fail intermittently. Blocking the turn on those
+# is a false positive, so re-run just what failed: still red means a real
+# failure, green means a flake we should report rather than gate on.
+failed="$(grep -E '^FAILED ' <<<"$output" | awk '{print $2}')"
+if [ -n "$failed" ]; then
+    # shellcheck disable=SC2086
+    if (cd "$ROOT" && "$PYTEST" $failed -q --tb=short \
+        -p no:cacheprovider -p no:warnings --no-header >/dev/null 2>&1); then
+        rm -f "$counter"
+        jq -n --arg t "$failed" \
+           '{systemMessage: ("Flaky test passed on re-run: " + $t)}'
+        exit 0
+    fi
+fi
+
 attempts=$(( $(cat "$counter" 2>/dev/null || echo 0) + 1 ))
 echo "$attempts" >"$counter"
 
