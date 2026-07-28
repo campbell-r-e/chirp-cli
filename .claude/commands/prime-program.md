@@ -38,9 +38,9 @@ Then state the safety rules back to me, before you are allowed near a radio:
 
 1. **The full write path, in order**, from loading the proposed CSV to the returned
    payload.
-2. **Which comes first, validation or backup?** Answer from the code, not from prose. If
-   `docs/chirpcli-spec.md`'s summary of the pipeline and the implementation disagree on
-   this ordering, say so and say which one is authoritative.
+2. **Which comes first, validation or backup?** Answer from `cmd_program` itself, not from
+   any prose summary — including this repo's own docs, which have been wrong about this
+   before. Then say what that ordering buys you that the reverse would not.
 3. **What is on the radio if `sync_out()` fails partway through**, and what the recovery
    path is.
 4. **The rule, in one sentence:** nothing is written to a physical radio without

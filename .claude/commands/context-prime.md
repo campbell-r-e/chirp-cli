@@ -8,7 +8,8 @@ Read these, in order:
    licensing, upstream sync, and where code is allowed to go. **These are binding.**
 3. `docs/chirpcli-spec.md` — the design contract for warble's CLI: why it exists, the
    subcommand grammar, the JSON envelope, and the non-negotiable write-safety path
-   (backup → validate every channel via `import_logic.import_mem` → diff → `--confirm`).
+   (validate every channel via `import_logic.import_mem` → diff → `--confirm` → backup →
+   write).
 4. `chirp/cli/app.py` — the entry point and how a command module gets wired up
    (each module in `chirp/cli/commands/` exposes a `register(sub)`).
 5. `chirp/cli/output.py` — the JSON envelope, human formatter, and exit codes. Every

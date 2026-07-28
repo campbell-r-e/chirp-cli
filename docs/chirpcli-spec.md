@@ -21,7 +21,7 @@
 |---|---|---|
 | **Architecture** | New entry point `chirpcli` with git-style subcommands; leave `chirpc` untouched | `chirpc`'s flag interface is documented (`README.chirpc`) and stable. A skill needs predictable JSON + a verb grammar. Rewriting breaks back-compat for no gain; a wrapper inherits its flaws. |
 | **Deliverable** | CLI **and** Claude skill, phased (CLI first, skill second) | The skill is the goal; the CLI is its contract. |
-| **Safety** | **Strict** and non-negotiable for hardware writes: auto-backup → validate every channel via `import_mem` → show diff → require `--confirm`; refuse on any `ValidationError` | Claude is driving a physical transmitter; an out-of-band channel is an FCC/legal problem, not just a bug. |
+| **Safety** | **Strict** and non-negotiable for hardware writes: validate every channel via `import_mem` → show diff → require `--confirm` → back up → write; refuse on any `DestNotCompatible` | Claude is driving a physical transmitter; an out-of-band channel is an FCC/legal problem, not just a bug. |
 | **Output** | `--json` on every command; human-readable default; stable exit codes | The skill parses structured output and branches on exit codes. |
 | **"Vision locations"** | Interpreted as *place → repeaters*. CLI accepts/validates `--lat/--lon/--state`; Claude supplies coordinates for a named place. No geocoding dependency baked into the CLI. | Keeps the CLI dependency-free; geocoding lives in the skill layer. |
 | **v1 scope** | Repeater queries + Channel/CSV + Hardware I/O (the end-to-end "program my area" spine) | |
@@ -46,7 +46,7 @@ chirp/cli/
     upload.py       # (thin) raw image upload  -> most users use `program`
     query.py        # repeaterbook (+ other sources) -> CSV channel list
     channels.py     # list / set / erase / merge / filter / validate / import-stock
-    program.py      # the safe path: backup -> import_mem validate -> diff -> confirm -> write
+    program.py      # the safe path: import_mem validate -> diff -> confirm -> backup -> write
     config.py       # (v1.1) settings get/set
 ```
 
@@ -109,12 +109,21 @@ chirpcli channels import-stock "US FRS and GMRS Channels" -o frs.csv
 chirpcli program CURRENT.img PROPOSED.csv --port PORT --dry-run   # default: no write
 chirpcli program CURRENT.img PROPOSED.csv --port PORT --confirm   # writes
 ```
-Pipeline (strict safety):
-1. **Auto-backup** the radio's current state to a timestamped `.img` (unless writing from a just-downloaded image).
-2. For each proposed channel, `import_logic.import_mem(dst_radio, csv_features, mem)` — coerces + validates against the target's band/mode/tone/duplex limits.
-3. **Any `ValidationError` → abort** with a structured per-channel report (nothing written).
-4. Print a **diff** (added/changed/removed channels) — this is all `--dry-run` does.
-5. With `--confirm`: apply `set_memory()` for each, then `sync_out()` (clone) / direct write (live), then verify.
+Pipeline (strict safety). **Validation precedes the backup**, so a rejected channel list
+never reaches the radio and never writes a backup file:
+
+1. For each proposed channel, `import_logic.import_mem(dst_radio, csv_features, mem)` — coerces + validates against the target's band/mode/tone/duplex limits.
+2. **Any `DestNotCompatible` → abort** with a structured per-channel report: exit `3`, nothing written, no backup taken.
+3. Compute a **diff** (added/changed/unchanged) against the destination.
+4. **Without `--confirm`, stop here** and return the dry-run payload. This is the default; `--dry-run` is the explicit form of it.
+5. With `--confirm`: **back up** the destination image to a timestamped `.img` (unless `--no-backup`). A backup failure aborts before the first write — exit `4`.
+6. Apply `set_memory()` for each planned channel, then `sync_out()` for a clone-mode hardware target — the serial port is opened only at this point — or `save_mmap()` back to the image for an offline write.
+
+For a hardware write the destination is built from the supplied `current` image rather
+than read from the live radio (clone-mode Baofengs reject a download immediately followed
+by an upload in one session), so the backup is a copy of that image. It represents the
+radio's current state only because the workflow downloads a fresh image immediately
+before `program` — see `_open_destination` for the full reasoning.
 
 ---
 
@@ -122,7 +131,7 @@ Pipeline (strict safety):
 
 - **No hardware write without `--confirm`.** `program`/`upload` default to dry-run/refuse.
 - **Every channel passes the validation gate** (`import_mem` → `RadioFeatures.validate_memory`) — out-of-band TX/RX, unsupported mode/tone/duplex/step are hard errors. This is the FCC-safety property.
-- **Auto-backup before write**, so any change is reversible.
+- **Backup before the first write** — taken after validation passes and after `--confirm`, so any change that reaches the radio is reversible.
 - **Structured failure**: non-zero exit code + JSON `{status:"error", channel:N, reason:...}` the skill can act on.
 - **Stable exit codes**: `0` ok · `2` usage · `3` validation failure · `4` hardware/serial error · `5` network/query error.
 
