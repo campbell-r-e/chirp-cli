@@ -5,3 +5,8 @@ include COPYING
 include *requirements.txt
 graft tests
 graft tools
+# graft sweeps the working tree, so without this an sdist built from a dirty
+# checkout carries whatever bytecode happens to be lying around -- including
+# .pyc files for tests that no longer exist.
+global-exclude __pycache__/*
+global-exclude *.py[cod]
