@@ -17,6 +17,32 @@ Remotes:
 
 Default branch is **`master`**, not `main`.
 
+### `upstream` is read-only. Never contribute up.
+
+`upstream` exists to **fetch from, and nothing else.** This fork does not send work to the
+official CHIRP project. Every PR, push, and branch belongs to `origin`.
+
+Allowed against `upstream`: `git fetch upstream`, `git log`, `git diff`, reading code.
+
+Never against `upstream`: `git push`, `gh pr create`, `gh issue create`, or anything else
+that writes. If a task seems to call for upstreaming a change, stop and ask Campbell.
+
+**This is easy to get wrong by accident.** With two remotes and no default set, `gh`
+resolves to the parent repository — so a bare `gh pr create` in this repo targets
+`kk7ds/chirp`, not the fork. It fails with a misleading error (`No commits between master
+and <branch>`) that reads like a branch problem rather than a wrong-repo problem. Always
+pass the repo explicitly:
+
+```bash
+gh pr create --repo campbell-r-e/chirp-cli --base master ...
+```
+
+Or set the default once so the trap is disarmed for good:
+
+```bash
+gh repo set-default campbell-r-e/chirp-cli
+```
+
 ## The load-bearing rule
 
 **Never merge anything. Always open a PR and let Campbell review and merge.**
