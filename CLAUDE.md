@@ -1,0 +1,99 @@
+# CLAUDE.md — chirp-cli / warble
+
+## What this project is
+
+A fork of the official CHIRP project (`kk7ds/chirp`) that adds a command-line interface,
+branded **warble** (`warble`; `chirpcli` is a back-compat alias). Upstream CHIRP is a
+GUI-first radio programming tool; this fork's reason for existing is the CLI layer on top
+of it.
+
+Do not confuse `warble` with **`chirpc`** — that's upstream's older flag-based script
+(`chirp/cli/main.py`), which this fork leaves untouched.
+
+Remotes:
+
+- `origin` — `campbell-r-e/chirp-cli` (this fork)
+- `upstream` — `kk7ds/chirp` (official CHIRP)
+
+Default branch is **`master`**, not `main`.
+
+## The load-bearing rule
+
+**Never merge anything. Always open a PR and let Campbell review and merge.**
+
+This applies to feature work, fixes, and upstream integration alike. If a task seems to
+call for merging, stop and open a PR instead.
+
+## Rules
+
+### 1. Branching and merging
+
+- Branch from `master` for every new feature or fix.
+- When complete, open a PR into `master`.
+- **Do not merge the PR.** Campbell reviews and merges himself.
+
+### 2. Gate before opening a PR
+
+All of the following must pass. Lint and type-check both live in the `style` target:
+
+```bash
+tox -e style    # cpep8 (flake8/pep8) + mypy --config-file .mypy.ini
+tox -e unit     # pytest tests/unit
+```
+
+Driver tests (`tox -e driver`, or `fast-driver` sharded in CI) are heavier; run them when
+touching driver code. CI (`.github/workflows/py3-test.yaml`) runs `style`, `unit`
+(with `-k "not network"`), and sharded `fast-driver`.
+
+### 3. Hardware safety
+
+**Never write to a radio without asking Campbell first.**
+
+Reads, backups, and image inspection are fine. Any operation that writes to a physical
+device requires an explicit confirmation step — no exceptions, no "it's probably fine
+because it's the same model."
+
+### 4. Licensing
+
+All files are **GPL**. New files carry the GPL header, and any dependency added must be
+GPL-compatible.
+
+### 5. Upstream integration — how it actually works
+
+`.github/workflows/upstream-build.yml` maintains a mutable **`build`** branch that carries
+this fork's `master` with upstream CHIRP's `master` merged in, so incoming upstream
+changes can be tested before they touch `master`.
+
+- Runs **daily at 06:17 UTC**, on every push to `master`, and on manual dispatch.
+- The `build` branch is **regenerated and force-pushed on every run.**
+- **Nothing lands on `master` automatically.** No PR is opened by this workflow.
+
+Consequences for an agent:
+
+- **Never base work on `build`** — its history is rewritten daily and your branch will be
+  orphaned.
+- Reconciling upstream changes into `master` is a deliberate, reviewed act. Open a PR;
+  never auto-merge.
+
+### 6. Where code goes
+
+Upstream shipped the CLI skeleton; warble is built inside it. The split matters, because
+every edit to an upstream file is a conflict on the next upstream sync.
+
+**Warble's code (edit freely):**
+
+- `chirp/cli/commands/` — new CLI functionality goes here, one module per command
+  (`bootscreen`, `channels`, `config`, `download`, `program`, `query`, `radios`, `upload`)
+- `chirp/cli/app.py`, `chirp/cli/output.py`, `chirp/cli/radio_io.py` — shared CLI plumbing
+- `chirp/services/` — the headless, UI-agnostic service layer (`query`, `bands`,
+  `errors`), shared by the CLI and the GUI. **Risky logic belongs here, not in a command
+  module.** Raises `ServiceError` subclasses that each frontend maps to its own contract.
+
+**Upstream's (do not modify):**
+
+- `chirpc` — a 6-line launcher that calls `chirp.cli.main`. Not where code goes.
+- `chirp/cli/main.py`, `chirp/cli/experttune.py`, `chirp/cli/__init__.py`
+- The rest of the `chirp/` tree — drivers, `chirp_common.py`, bandplans, `chirp/wxui/`
+
+If a change genuinely requires touching an upstream file, say so explicitly in the PR so
+the upstream-sync cost is a decision rather than a surprise.
