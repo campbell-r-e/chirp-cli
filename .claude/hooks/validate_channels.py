@@ -128,11 +128,31 @@ def check(mem, seen, errors, warnings):
                                      NAME_LIMIT))
 
 
+def is_native_channel_csv(path):
+    """Is this a CHIRP-native channel list, or just some other CSV?
+
+    The tree carries CSVs this validator has no business judging -- the
+    RT-format driver fixtures in tests/unit/, for one. Deciding that from the
+    header keeps a genuinely corrupt channel list an error while leaving
+    everything else alone.
+    """
+    try:
+        with open(path, 'r') as f:
+            header = f.readline()
+    except OSError:
+        return False
+    fields = {h.strip() for h in header.split(',')}
+    return {'Location', 'Frequency'}.issubset(fields)
+
+
 def main(path):
+    if not is_native_channel_csv(path):
+        return 0
+
     try:
         radio = generic_csv.CSVRadio(path)
     except Exception as e:
-        print('%s: could not be parsed as a CHIRP channel CSV: %s'
+        print('%s: looks like a CHIRP channel CSV but could not be parsed: %s'
               % (path, e))
         return 1
 
