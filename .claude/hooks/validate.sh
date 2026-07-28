@@ -5,13 +5,19 @@
 # Exit 2 hands stderr back to Claude as a blocking error, so the agent sees
 # the diagnostic and corrects it without the user having to notice.
 #
-# Everything degrades to "do nothing" if the tox envs are not built, so this
-# is safe to commit and safe for a fresh clone.
+# Checks that cannot run (tox env not built) are skipped rather than enforced,
+# but they announce themselves once per session -- see warn_once in lib.sh.
 
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-FILE="$(jq -r '.tool_response.filePath // .tool_input.file_path // empty')"
+# shellcheck source=lib.sh
+. "$ROOT/.claude/hooks/lib.sh"
+
+INPUT="$(cat)"
+FILE="$(jq -r '.tool_response.filePath // .tool_input.file_path // empty' \
+        <<<"$INPUT")"
+HOOK_SESSION="$(jq -r '.session_id // "nosession"' <<<"$INPUT")"
 
 [ -n "$FILE" ] && [ -f "$FILE" ] || exit 0
 
@@ -22,13 +28,18 @@ case "$FILE" in
 esac
 
 STYLE="$ROOT/.tox/style/bin"
-UNIT="$ROOT/.tox/unit/bin"
 out=""
 rc=0
 
 case "$FILE" in
 *.py)
-    [ -x "$STYLE/flake8" ] || exit 0
+    if [ ! -x "$STYLE/flake8" ]; then
+        warn_once style \
+            "Python lint/type checks are being SKIPPED: .tox/style is not
+built, so flake8 and mypy cannot run. Build it with 'tox -e style' to turn
+the write-time check back on. Writes are not blocked meanwhile."
+        exit 0
+    fi
 
     # Honour cpep8's blacklist: those upstream drivers are known-noncompliant
     # and are not this change's problem.
@@ -49,9 +60,15 @@ case "$FILE" in
     fi
     ;;
 *.csv)
-    [ -x "$UNIT/python" ] || exit 0
-    out="$("$UNIT/python" "$ROOT/.claude/hooks/validate_channels.py" \
-           "$FILE" 2>&1)" || rc=1
+    if ! PY="$(find_python)"; then
+        warn_once csv \
+            "Channel-CSV validation is being SKIPPED: no Python on this
+machine can import the chirp package, so out-of-band and bad-tone rows will
+not be caught on write. Writes are not blocked meanwhile."
+        exit 0
+    fi
+    out="$("$PY" "$ROOT/.claude/hooks/validate_channels.py" "$FILE" 2>&1)" \
+        || rc=1
     ;;
 *.json)
     out="$(jq -e . "$FILE" 2>&1 >/dev/null)" || rc=1

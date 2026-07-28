@@ -1,0 +1,30 @@
+# Shared helpers for the validation hooks. Sourced, not executed.
+
+# Warn once per session that a check is being skipped.
+#
+# These hooks fail OPEN: a missing tox environment must not block writes, or a
+# fresh clone could not even edit the file that fixes it. But failing open
+# silently is worse than having no hook at all, because everyone keeps believing
+# they are covered. So say so -- once, so it is a notice rather than nagging.
+warn_once() {
+    local key="$1" message="$2"
+    local stamp="${TMPDIR:-/tmp}/warble-hookwarn-${HOOK_SESSION:-nosession}-${key}"
+    [ -e "$stamp" ] && return 0
+    : >"$stamp"
+    jq -n --arg m "$message" '{systemMessage: $m}'
+}
+
+# First usable Python: the tox env if built, otherwise anything that can import
+# chirp. The channel validator only needs the chirp package itself, so it keeps
+# working on a fresh clone.
+find_python() {
+    local candidate
+    for candidate in "$ROOT/.tox/unit/bin/python" python3 python; do
+        if command -v "$candidate" >/dev/null 2>&1 &&
+           (cd "$ROOT" && "$candidate" -c 'import chirp' >/dev/null 2>&1); then
+            echo "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}

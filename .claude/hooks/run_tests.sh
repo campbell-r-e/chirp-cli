@@ -11,10 +11,20 @@ set -uo pipefail
 MAX_ATTEMPTS=3
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=lib.sh
+. "$ROOT/.claude/hooks/lib.sh"
+
 INPUT="$(cat)"
+HOOK_SESSION="$(jq -r '.session_id // "nosession"' <<<"$INPUT")"
 
 PYTEST="$ROOT/.tox/unit/bin/pytest"
-[ -x "$PYTEST" ] || exit 0
+if [ ! -x "$PYTEST" ]; then
+    warn_once unit \
+        "The unit-test gate is being SKIPPED: .tox/unit is not built, so
+turns can end with a red suite and nothing will say so. Build it with
+'tox -e unit' to turn the gate back on."
+    exit 0
+fi
 
 # Nothing to test if no Python changed — keeps ordinary chat turns instant.
 changed="$(
