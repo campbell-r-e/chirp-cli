@@ -16,10 +16,10 @@
 """UI-agnostic exceptions raised by the service layer.
 
 A service operation signals failure by raising a :class:`ServiceError`
-subclass. Each subclass carries a stable ``code`` string; frontends translate
-that code onto their own contract -- the CLI maps it to a process exit code
-(see :func:`chirp.cli.output.cli_error`), the GUI to a message box. The service
-layer itself never knows about exit codes or wx.
+subclass. Each subclass carries a stable ``code`` string that a caller
+translates onto its own contract -- the CLI maps it to a process exit code
+(see :func:`chirp.cli.output.cli_error`). The service layer itself never
+knows about exit codes.
 """
 
 

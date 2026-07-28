@@ -13,9 +13,9 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-"""Headless RepeaterBook query operations, shared by the CLI and the GUI.
+"""Headless RepeaterBook query operations.
 
-This module owns three things that both frontends need to agree on:
+This module owns three things:
 
 * the geography validation rules (:func:`validate_geo`,
   :func:`validate_place`),
@@ -24,11 +24,26 @@ This module owns three things that both frontends need to agree on:
 * harvesting a fetched radio's memories into a round-trippable generic CSV
   (:func:`harvest_to_csv`).
 
-``chirpcli query repeaterbook`` calls :func:`repeaterbook_to_csv` (validate ->
-build -> fetch -> harvest -> save). The wxPython dialog builds its ``do_fetch``
-params through :func:`build_repeaterbook_params` so the two never drift on the
-param schema. Failures raise :mod:`chirp.services.errors` exceptions; neither
-this module nor its callers below it import any UI code.
+``warble query repeaterbook`` calls :func:`repeaterbook_to_csv` (validate ->
+build -> fetch -> harvest -> save). Failures raise
+:mod:`chirp.services.errors` exceptions; neither this module nor its callers
+below it import any UI code.
+
+**Validator rules — this module is the source of truth.**
+
+* latitude ``-90 .. 90``
+* longitude ``-180 .. 180``
+* distance ``0 .. 7000`` km
+* country must be in :data:`chirp.sources.repeaterbook.COUNTRIES`; where
+  RepeaterBook enumerates a country's states, the state must be in
+  :data:`chirp.sources.repeaterbook.STATES`
+
+These bounds were previously duplicated in the wxPython dialog's
+``LatValidator`` / ``LonValidator`` / ``DistValidator``
+(``chirp/wxui/query_sources.py``), which older design docs cite as the
+source of truth. That file was deleted when the GUI was removed; the values
+are restated here so the rules are not documented only by a dangling
+reference.
 """
 
 from chirp import chirp_common
@@ -66,9 +81,8 @@ def build_repeaterbook_params(*, country, state, lat, lon, dist, filter,
                               cached, service_display=None):
     """Assemble the dict ``RepeaterBook.do_fetch`` consumes.
 
-    This is the single source of truth for the ``do_fetch`` param contract --
-    both the CLI and the GUI dialog build their params here so the schema can
-    only change in one place.
+    This is the single source of truth for the ``do_fetch`` param contract,
+    so the schema can only change in one place.
 
     :param service: ``"gmrs"`` or ``""`` (empty for amateur), as do_fetch
         expects it.

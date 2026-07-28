@@ -1,5 +1,20 @@
 # Spec: `chirpcli` — a full-featured CHIRP CLI for safe, location-aware radio programming
 
+> **Note (2026-07-28): the wxPython GUI has since been removed.** This document is kept
+> as the historical design record for the CLI and is deliberately not rewritten, so
+> parts of it now describe a codebase that no longer exists. Specifically:
+>
+> - `chirp/wxui/` is deleted; see `specs/remove-gui-cli-only.md`. References below to
+>   the GUI as a live component, and to `chirp/wxui/query_sources.py` as the
+>   source of truth for the lat/lon/distance validators, are dangling. Those
+>   validator rules now live in `chirp/services/query.py`'s module docstring.
+> - `chirp/services/` was described as shared by the CLI and the GUI. It no longer has
+>   a second frontend; it stays UI-agnostic because that is what keeps it testable
+>   without a radio, not because another frontend is coming.
+>
+> Everything about the safety gate (`import_logic.import_mem`), the JSON envelope, and
+> the query subsystem still holds.
+
 ## Context
 
 **Why this exists.** The end goal is a **Claude skill** that can program an amateur/GMRS radio *safely* — pulling the right repeaters and presets for a user's *area* ("program my UV-5R for the Seattle area") and writing them to the radio without ever producing an out-of-band or malformed channel. CHIRP already has all the underlying machinery (drivers, a repeater-query subsystem, a validation gate), but its existing command-line tool can't drive that flow.
