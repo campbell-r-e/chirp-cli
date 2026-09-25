@@ -15,10 +15,10 @@
 
 """Friendly amateur/GMRS band names -> (lo_hz, hi_hz) tuples.
 
-RepeaterBook's ``bands`` param is a list of ``(lo, hi)`` Hz tuples. The GUI
-derives these from ``bandplan.BandPlans``; this small static map keeps the
-headless service (and the CLI on top of it) dependency-light. Revisit if we
-ever need full band-plan fidelity.
+RepeaterBook's ``bands`` param is a list of ``(lo, hi)`` Hz tuples. The
+now-removed GUI derived these from ``bandplan.BandPlans``; this small static
+map keeps the headless service (and the CLI on top of it) dependency-light.
+Revisit if we ever need full band-plan fidelity.
 """
 
 from chirp.services.errors import UsageError

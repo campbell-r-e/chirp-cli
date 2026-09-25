@@ -75,6 +75,29 @@ Consequences for an agent:
 - Reconciling upstream changes into `master` is a deliberate, reviewed act. Open a PR;
   never auto-merge.
 
+#### The GUI drop policy
+
+This fork is CLI-only, but `chirp/wxui/` is alive and actively developed upstream. Every
+sync has to discard it, in two different ways:
+
+- **Modify/delete** — upstream edits a file we deleted. Git conflicts, and
+  `.gitattributes merge=ours` does **not** help (that driver only fires on content
+  conflicts in files present on both sides). Resolved by staying deleted, but only when
+  *every* unmerged path is on the denylist. A conflict anywhere else still fails the run.
+- **Silent resurrection** — upstream *adds* a file under a dropped path. No conflict, the
+  merge succeeds, the GUI partially returns and nothing fails. So the deletions are
+  re-applied unconditionally after every successful merge.
+
+The removed paths live in **`.github/upstream-drop-paths.txt`**, read by both CI and
+`tools/sync-upstream.sh`. Edit that file, not the two consumers.
+
+**Merging upstream by hand? Use `tools/sync-upstream.sh`.** A plain `git merge
+upstream/master` inherits none of this and will either stop on a modify/delete conflict
+or quietly let the GUI back in.
+
+`tests/unit/test_no_wx.py` is the backstop: if the policy ever misses something, the unit
+suite fails instead of the GUI silently returning.
+
 ### 6. Where code goes
 
 Upstream shipped the CLI skeleton; warble is built inside it. The split matters, because
@@ -86,14 +109,24 @@ every edit to an upstream file is a conflict on the next upstream sync.
   (`bootscreen`, `channels`, `config`, `download`, `program`, `query`, `radios`, `upload`)
 - `chirp/cli/app.py`, `chirp/cli/output.py`, `chirp/cli/radio_io.py` — shared CLI plumbing
 - `chirp/services/` — the headless, UI-agnostic service layer (`query`, `bands`,
-  `errors`), shared by the CLI and the GUI. **Risky logic belongs here, not in a command
-  module.** Raises `ServiceError` subclasses that each frontend maps to its own contract.
+  `errors`). **Risky logic belongs here, not in a command module.** Raises `ServiceError`
+  subclasses that the CLI maps to its own contract. It no longer has a second frontend,
+  but staying UI-agnostic is what keeps it testable without a radio.
 
 **Upstream's (do not modify):**
 
 - `chirpc` — a 6-line launcher that calls `chirp.cli.main`. Not where code goes.
 - `chirp/cli/main.py`, `chirp/cli/experttune.py`, `chirp/cli/__init__.py`
-- The rest of the `chirp/` tree — drivers, `chirp_common.py`, bandplans, `chirp/wxui/`
+- The rest of the `chirp/` tree — drivers, `chirp_common.py`, bandplans
+
+**Deleted here, alive upstream:**
+
+- `chirp/wxui/` and the desktop packaging — see the GUI drop policy in §5. Do not
+  re-add them by hand; adding something back means removing it from
+  `.github/upstream-drop-paths.txt`, which is a deliberate act.
+- `chirp/config.py` and `chirp/serialtrace.py` were rescued out of `chirp/wxui/` and are
+  upstream-maintained at their old paths. Upstream fixes arrive as modify/delete
+  conflicts and must be ported by hand.
 
 If a change genuinely requires touching an upstream file, say so explicitly in the PR so
 the upstream-sync cost is a decision rather than a surprise.

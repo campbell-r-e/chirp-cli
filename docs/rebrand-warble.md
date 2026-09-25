@@ -4,21 +4,23 @@ Status: **being implemented on branch `rebrand-proposal`.** The name is
 provisional ("Warble for now"). Logo concept approved — see
 [`brand/warble-appicon.svg`](brand/warble-appicon.svg) and the identity artifact.
 
+> **Note (2026-07-28): the wxPython GUI was removed and this fork is CLI-only**
+> (see `specs/remove-gui-cli-only.md`). The desktop-packaging items below are
+> **closed as removed**, not pending — there is no desktop app to package, so
+> there is nothing left to rebrand. The remaining deferred items still stand.
+
 Deliberately deferred (with reasons), not oversights:
-- **Snap** (`snap/snapcraft.yaml`) — it packages the *upstream* CHIRP wheel
-  (`source: NOT_USED` downloads it), so it has no `warble` binary to expose.
-  Rebrand once/if the snap builds from this fork.
+- ~~**Snap** (`snap/snapcraft.yaml`)~~ — **closed as removed (2026-07-28).**
+  `snap/` is deleted; the fork ships no desktop app.
 - **Runtime `--version` banner** — reads `chirp/__init__.py:CHIRP_VERSION`, an
   upstream file. Left untouched to protect mergeability; revisit with a small
-  seam later. (Distribution metadata already reports `warble`.)
+  seam later. (Distribution metadata already reports `warble`.) *Still open.*
 - **`chirpmyradio.com` links inside `chirp/drivers/**` and `chirp/sources/**`**
   — functional links in upstream files; rewriting them would break upstream
-  merges. Left as-is.
-- **`flathub/` submission assets + full AppStream id rename** — the flatpak
-  app-id must be a namespace you control and needs a real flatpak build to
-  validate; the desktop-file/metainfo ids are also cross-referenced by the snap
-  path. In-tree branding (app `Name`, summary, URLs) is updated now; the id
-  rename + flathub submission is a packaging follow-up.
+  merges. Left as-is. *Still open.*
+- ~~**`flathub/` submission assets + full AppStream id rename**~~ — **closed as
+  removed (2026-07-28).** `flathub/` and the `chirp/share/` desktop entry,
+  AppStream metainfo and icons are deleted. No app-id to claim.
 
 ## 1. Decision summary
 
@@ -40,8 +42,8 @@ driver update assumes it. So we rebrand the **product**, never the **package**.
 | Importable Python package | `import chirp` | **KEEP `chirp`** — non-negotiable for upstream mergeability |
 | Distribution name | `chirp` (pyproject) | → `warble` |
 | CLI commands | `chirpcli`, `chirpc`, `chirp` | → `warble` (+ back-compat aliases) |
-| App ID | `com.chirpmyradio.chirp` | → `io.github.campbell-r-e.warble` |
-| Snap name | `chirp-snap` | → `warble` |
+| ~~App ID~~ | `com.chirpmyradio.chirp` | **N/A — no desktop app (2026-07-28)** |
+| ~~Snap name~~ | `chirp-snap` | **N/A — `snap/` removed (2026-07-28)** |
 | Homepage / URLs | `chirpmyradio.com` (24 refs) | → project URLs; keep one attribution link |
 | Runtime version string | `CHIRP_VERSION = "py3dev"` | → Warble version + CHIRP base note |
 | Copyright headers | per-file GPL notices | **KEEP unchanged** (legal) |
@@ -54,13 +56,12 @@ Grouped so each can be a reviewable commit.
 - `pyproject.toml` — `name = "warble"`; add `warble = "chirp.cli.app:main"` to
   `[project.scripts]` (keep `chirpcli`/`chirpc` as aliases); update
   `urls`/description.
-- `snap/snapcraft.yaml` — `name: warble`, summary, desktop path/app name.
-- `flathub/` — rename `com.chirpmyradio.chirp.*` → `io.github.campbell-r-e.warble.*`
-  (desktop, metainfo.xml, icon png); update `<id>`, `<name>`, `<developer>`,
-  `<url>` fields. **Add an app-id you actually control** before submitting.
+- ~~`snap/snapcraft.yaml`~~ — **closed as removed (2026-07-28);** `snap/` deleted.
+- ~~`flathub/`~~ — **closed as removed (2026-07-28);** `flathub/` deleted.
 
 **B. User-facing strings & URLs**
-- `chirp/share/*.desktop`, `*.metainfo.xml` — app name, icon, URLs.
+- ~~`chirp/share/*.desktop`, `*.metainfo.xml`~~ — **closed as removed
+  (2026-07-28);** the desktop entry, AppStream metainfo and icons are deleted.
 - The 24 `chirpmyradio.com` references — repoint to the Warble project;
   retain exactly one as the CHIRP attribution link (§6).
 - Help text / `--version` banner.
@@ -71,8 +72,8 @@ Grouped so each can be a reviewable commit.
   base, e.g. `Warble 0.1.0 (CHIRP-next base 2026-07)`.
 
 **D. Brand assets**
-- `docs/brand/` — app icon (done), plus generated PNGs (512/256/128/64/32/16)
-  and the wxPython window icon at implementation time.
+- `docs/brand/` — app icon (done), plus generated PNGs (512/256/128/64/32/16).
+  The wxPython window icon this once listed is moot as of 2026-07-28.
 
 ## 4. What we deliberately do NOT change
 
@@ -96,7 +97,8 @@ A fork may rename, but must preserve attribution:
 - Add a top-level **`NOTICE`**: "Warble is a fork of CHIRP by Dan Smith (KK7DS)
   and contributors, GPL-3.0-only. 'CHIRP' names the upstream project for
   attribution only; this project is not endorsed by it."
-- Surface the same line in `README`, the GUI About box, and `warble --version`.
+- Surface the same line in `README` and `warble --version`. (The GUI About box
+  is gone as of 2026-07-28.)
 - Keep one link to `chirpmyradio.com` as the heritage credit.
 
 ## 7. Versioning

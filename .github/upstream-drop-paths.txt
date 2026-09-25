@@ -1,0 +1,40 @@
+# Paths this fork has deleted, which must never come back from an upstream
+# merge. Read by .github/workflows/upstream-build.yml and by
+# tools/sync-upstream.sh -- keep those two in agreement by editing only this
+# file.
+#
+# Entries are git pathspecs, so globs work. Blank lines and #-comments are
+# ignored. Deleting an entry here is how you deliberately re-adopt something
+# from upstream.
+#
+# tests/unit/test_no_wx.py is the backstop: if this list ever misses
+# something, the unit suite fails rather than the GUI silently returning.
+
+# The wxPython desktop app. chirp/wxui/config.py and chirp/wxui/serialtrace.py
+# were relocated to chirp/config.py and chirp/serialtrace.py; upstream fixes to
+# them land here and have to be ported by hand.
+chirp/wxui
+chirpwx.py
+
+# Tests that existed only to exercise GUI modules.
+tests/unit/test_wxui_memquery.py
+tests/unit/test_wxui_radiothread.py
+
+# Desktop-app packaging.
+snap
+flathub
+
+# GUI branding and desktop-integration assets under chirp/share/. Listed
+# individually because chirp/share/ also holds make_supported.py and
+# model_alias_map.yaml, which are core and stay.
+chirp/share/chirp.desktop
+chirp/share/com.chirpmyradio.CHIRP.metainfo.xml
+chirp/share/chirpw.1
+chirp/share/chirp.icns
+chirp/share/chirp.ico
+chirp/share/chirp.png
+chirp/share/chirp.svg
+chirp/share/chirp-logo.png
+chirp/share/plus-icon.png
+chirp/share/welcome_screen*.png
+chirp/share/welcome_screen*.xcf

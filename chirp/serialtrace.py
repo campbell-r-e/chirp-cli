@@ -12,6 +12,12 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
+#
+# Relocated from chirp/wxui/serialtrace.py when the wxPython GUI was removed.
+# It imports no wx, and tests/test_clone.py in the driver suite depends on it,
+# so it could not go with the GUI. Upstream still maintains it at the old
+# path; fixes there arrive as modify/delete conflicts and must be ported here
+# by hand.
 
 import datetime
 import functools
@@ -23,7 +29,7 @@ import time
 import warnings
 
 from chirp import util
-from chirp.wxui import config
+from chirp import config
 
 CONF = config.get()
 LOG = logging.getLogger(__name__)

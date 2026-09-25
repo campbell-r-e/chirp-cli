@@ -17,9 +17,9 @@
 
 Each module here exposes UI-agnostic *operations* -- plain arguments in, plain
 data (or driver objects) out -- with no argparse, no wx, and no printing. Both
-the ``chirpcli`` CLI and the wxPython GUI call into this layer so the two
-frontends share one implementation of the risky bits (querying sources,
+the ``warble`` CLI calls into this layer, keeping one implementation of the
+risky bits (querying sources,
 merging/validating channels, diffing and writing radios). Errors are raised as
 :class:`chirp.services.errors.ServiceError` subclasses; each frontend maps
-those onto its own contract (CLI exit codes, GUI message boxes).
+those onto its own contract (CLI exit codes).
 """

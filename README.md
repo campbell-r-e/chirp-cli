@@ -2,8 +2,8 @@
 
 **A friendlier way to program your radio.**
 
-Warble is a JSON-first command-line tool (and a modernized desktop app) for
-safely loading channels, settings, and boot screens onto amateur & GMRS radios.
+Warble is a JSON-first command-line tool for safely loading channels,
+settings, and boot screens onto amateur & GMRS radios.
 It sequences the safe path for you — back up first, query nearby repeaters,
 merge stock lists, validate every channel against your exact model, preview the
 diff, then write — and every command speaks a stable JSON envelope with
@@ -15,9 +15,9 @@ $ warble --json program uv5rm.img muncie.csv \
 {"status":"ok","command":"program","data":{"written":35,"backup":"uv5rm.bak.img"}}
 ```
 
-The `warble` command is headless (`pip install warble`, no wxPython). The
-desktop GUI is `warble-gui` (`pip install warble[gui]`). The older `chirpcli` /
-`chirpc` / `chirp` commands still work as aliases.
+Warble is headless: `pip install warble` gives you a working CLI on any
+platform, with no wxPython and no desktop app. The older `chirpcli` and
+`chirpc` commands still work as aliases.
 
 ## Based on CHIRP
 

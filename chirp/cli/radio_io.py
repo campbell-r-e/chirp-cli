@@ -35,7 +35,7 @@ def _attach_log(pipe):
 
     Some drivers (e.g. the baofeng_uv17Pro family used by the UV-5RM) call
     ``radio.pipe.log(...)`` to annotate a serial trace. The GUI always wraps
-    its port in ``chirp.wxui.serialtrace.SerialTrace``, whose ``log`` is a
+    its port in ``chirp.serialtrace.SerialTrace``, whose ``log`` is a
     no-op when no trace file is active, so those calls are safe there. The CLI
     opens a bare ``serial.Serial``, which has no ``log`` -- provide one here
     (routing to the debug log) so the same drivers work headless, without

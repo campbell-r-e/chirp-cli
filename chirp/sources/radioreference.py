@@ -18,7 +18,7 @@ import threading
 
 from chirp import chirp_common, errors
 from chirp.sources import base
-from chirp.wxui import config
+from chirp import config
 
 from suds.client import Client
 from suds import WebFault
