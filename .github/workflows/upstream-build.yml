@@ -59,6 +59,14 @@ jobs:
           # fork's version. Other conflicts still fail the merge below.
           git config merge.ours.driver true
 
+          # No directory-rename detection. chirp/config.py and
+          # chirp/serialtrace.py were moved out of chirp/wxui/, so git infers
+          # chirp/wxui/ -> chirp/ and relocates every NEW upstream wxui file
+          # there, outside the dropped paths (upstream's new
+          # chirp/wxui/accessibility.py landed as chirp/accessibility.py and
+          # failed the build). Left in place, it is dropped like any other.
+          git config merge.directoryRenames false
+
           # Start the build branch from the fork's latest master, then merge
           # the latest upstream master into it.
           git checkout -B "$BUILD_BRANCH" "origin/${BASE_BRANCH}"
