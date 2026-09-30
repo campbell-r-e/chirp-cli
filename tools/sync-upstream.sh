@@ -79,7 +79,11 @@ fi
 # Match CI: fork-owned files marked merge=ours keep the fork's version.
 git -C "$ROOT" config merge.ours.driver true
 
-if git -C "$ROOT" merge --no-edit --no-ff "$target"; then
+# Match CI: no directory-rename detection. chirp/config.py and
+# chirp/serialtrace.py came out of chirp/wxui/, so git infers chirp/wxui/ ->
+# chirp/ and relocates any NEW upstream wxui file there, outside the dropped
+# paths (upstream's chirp/wxui/accessibility.py became chirp/accessibility.py).
+if git -C "$ROOT" -c merge.directoryRenames=false merge --no-edit --no-ff "$target"; then
     echo "Merged cleanly."
 else
     unmerged="$(git -C "$ROOT" diff --name-only --diff-filter=U)"
