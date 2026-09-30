@@ -449,6 +449,9 @@ class H777Radio(chirp_common.CloneModeRadio):
         mem.extra = RadioSettingGroup("Extra", "extra")
         rs = RadioSetting("bcl", "Busy Channel Lockout",
                           RadioSettingValueBoolean(not _mem.bcl))
+        rs.set_doc('Prevents transmitting on a channel that is already in '
+                   'use. Pressing PTT on a busy channel sounds an alert '
+                   'tone instead of keying the transmitter.')
         mem.extra.append(rs)
         if self._has_scramble:
             rs = RadioSetting("beatshift", "Beat Shift(scramble)",
@@ -508,16 +511,26 @@ class H777Radio(chirp_common.CloneModeRadio):
 
         rs = RadioSetting("voiceprompt", "Voice prompt",
                           RadioSettingValueBoolean(_settings.voiceprompt))
+        rs.set_doc('Announces the channel number and other operations out '
+                   'loud as you use the radio. It can be intrusive in quiet '
+                   'surroundings.')
         basic.append(rs)
 
         rs = RadioSetting("voicelanguage", "Voice language",
                           RadioSettingValueList(
                               VOICE_LIST,
                               current_index=_settings.voicelanguage))
+        rs.set_doc('Selects the language the spoken voice prompts use. It '
+                   'has no effect unless Voice prompts are enabled.')
         basic.append(rs)
 
         rs = RadioSetting("scan", "Scan",
                           RadioSettingValueBoolean(_settings.scan))
+        rs.set_doc('Set the channel selector to channel 16 to scan '
+                   'channels 1-15. Scanning stops when a signal is '
+                   'detected and resumes once it clears. At least two '
+                   'channels are required, and scanning is unavailable '
+                   'while the FM radio function is active')
         basic.append(rs)
 
         if self._has_scanmodes:
@@ -530,11 +543,17 @@ class H777Radio(chirp_common.CloneModeRadio):
 
         rs = RadioSetting("vox", "VOX",
                           RadioSettingValueBoolean(_settings.vox))
+        rs.set_doc('Voice operated transmit. The radio starts transmitting '
+                   'when you speak towards the microphone, so hands-free '
+                   'conversation is possible without pressing PTT.')
         basic.append(rs)
 
         rs = RadioSetting("voxlevel", "VOX level",
                           RadioSettingValueInteger(
                               1, self.MAX_VOXLEVEL, _settings.voxlevel + 1))
+        rs.set_doc('Sets the VOX sensitivity. Too sensitive a setting keys '
+                   'the transmitter on the noise around the radio, too '
+                   'insensitive a setting fails to pick up your voice.')
         basic.append(rs)
 
         rs = RadioSetting("voxinhibitonrx", "Inhibit VOX on receive",
@@ -557,6 +576,9 @@ class H777Radio(chirp_common.CloneModeRadio):
         else:
             rs = RadioSetting("alarm", "Alarm",
                               RadioSettingValueBoolean(_settings.alarm))
+        rs.set_doc('Emergency alarm triggered by the side key. Depending '
+                   'on the model this either sounds a local siren or also '
+                   'alerts other radios on the channel')
         basic.append(rs)
 
         # TODO: This should probably be called “FM Broadcast Band Radio”
@@ -564,21 +586,37 @@ class H777Radio(chirp_common.CloneModeRadio):
         if self._has_fm:
             rs = RadioSetting("fmradio", "FM function",
                               RadioSettingValueBoolean(_settings.fmradio))
+            rs.set_doc('Broadcast FM radio receiver. The radio cannot scan '
+                       'while this is active')
             basic.append(rs)
 
         rs = RadioSetting("settings2.beep", "Beep",
                           RadioSettingValueBoolean(
                               self._memobj.settings2.beep))
+        rs.set_doc('Sounds a short confirmation tone as you operate the '
+                   'radio. Turn it off when the radio has to be used '
+                   'discreetly.')
         basic.append(rs)
 
         rs = RadioSetting("settings2.batterysaver", "Battery saver",
                           RadioSettingValueBoolean(
                               self._memobj.settings2.batterysaver))
+        rs.set_doc('Cuts standby power consumption by switching the receiver '
+                   'off and on in a repeating cycle once no signal has been '
+                   'received for a few seconds. It considerably extends '
+                   'battery life, at the cost of occasionally clipping the '
+                   'first moment of an incoming transmission.')
         basic.append(rs)
 
         rs = RadioSetting("settings2.squelchlevel", "Squelch level",
                           RadioSettingValueInteger(
                               0, 9, self._memobj.settings2.squelchlevel))
+        rs.set_doc('Sets how strong a received signal must be before the '
+                   'speaker unmutes. 0 leaves the squelch open so you hear '
+                   'noise all the time, higher values reject more weak '
+                   'signals and noise. Raise this value if the speaker keeps '
+                   'unmuting on interference, lower it if distant stations '
+                   'are being cut off.')
         basic.append(rs)
 
         if self._has_sidekey:
@@ -594,6 +632,10 @@ class H777Radio(chirp_common.CloneModeRadio):
             RadioSettingValueList(
                 TIMEOUTTIMER_LIST,
                 current_index=self._memobj.settings2.timeouttimer))
+        rs.set_doc('Limits how long a single transmission may last. When '
+                   'the time runs out the radio stops transmitting until '
+                   'PTT is released, which prevents overheating and stops a '
+                   'stuck PTT from blocking the channel for everyone else.')
         basic.append(rs)
 
         return top
