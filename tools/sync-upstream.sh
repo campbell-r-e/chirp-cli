@@ -39,10 +39,20 @@ UPSTREAM_BRANCH="${UPSTREAM_BRANCH:-master}"
 ROOT="$(git rev-parse --show-toplevel)"
 DENYLIST="$ROOT/.github/upstream-drop-paths.txt"
 
-dry_run=0
-[ "${1:-}" = "--dry-run" ] && dry_run=1
+usage() {
+    echo "usage: $(basename "$0") [--dry-run]" >&2
+}
 
 die() { echo "error: $*" >&2; exit 1; }
+
+dry_run=0
+case "${1:-}" in
+    "") ;;
+    --dry-run) dry_run=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage; exit 2 ;;
+esac
+[ "$#" -le 1 ] || { usage; exit 2; }
 
 [ -f "$DENYLIST" ] || die "missing $DENYLIST"
 
@@ -98,16 +108,18 @@ else
             <(git -C "$ROOT" ls-files --unmerged -- "${drop_paths[@]}" |
                 cut -f2 | sort -u)
     )"
+    mapfile -t unexpected_paths <<<"$unexpected"
     if [ -n "$unexpected" ]; then
         git -C "$ROOT" merge --abort || true
         echo "Real conflicts outside the dropped GUI paths:" >&2
-        printf '  %s\n' $unexpected >&2
+        printf '  %s\n' "${unexpected_paths[@]}" >&2
         die "merge aborted; resolve these by hand"
     fi
 
     echo "All conflicts are in dropped GUI paths; resolving as deleted:"
-    printf '  %s\n' $unmerged
-    git -C "$ROOT" rm -rq --ignore-unmatch -- $unmerged
+    mapfile -t unmerged_paths <<<"$unmerged"
+    printf '  %s\n' "${unmerged_paths[@]}"
+    git -C "$ROOT" rm -rq --ignore-unmatch -- "${unmerged_paths[@]}"
     git -C "$ROOT" commit -q -m "Merge $target (GUI paths dropped)"
 fi
 

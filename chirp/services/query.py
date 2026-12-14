@@ -183,7 +183,8 @@ def repeaterbook_to_csv(*, country, state, output, lat=None, lon=None,
 
     modes = list(modes) if modes else list(repeaterbook.MODES)
     if cached is None:
-        cached = bool(lat and lon and dist)
+        cached = (lat is not None and lon is not None and
+                  dist is not None)
 
     params = build_repeaterbook_params(
         country=country, state=state, lat=lat, lon=lon, dist=dist,
