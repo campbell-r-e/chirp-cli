@@ -27,7 +27,7 @@ import serial
 from chirp import directory, chirp_common
 from chirp.cli.output import CliError, EXIT_NOTFOUND, EXIT_HARDWARE
 
-LOG = logging.getLogger("chirpcli.radio_io")
+LOG = logging.getLogger("warble.radio_io")
 
 
 def _attach_log(pipe):
@@ -52,7 +52,7 @@ def resolve_radio_class(model):
         return directory.get_radio(model)
     except Exception:
         raise CliError(
-            "unknown radio model %r (see `chirpcli radios list`)" % model,
+            "unknown radio model %r (see `warble radios list`)" % model,
             code="not_found", exit_code=EXIT_NOTFOUND)
 
 
@@ -114,4 +114,4 @@ def backup_name(model, when_iso):
     reproducible.
     """
     safe = model.replace("/", "_").replace(" ", "_")
-    return "chirpcli-backup-%s-%s.img" % (safe, when_iso.replace(":", ""))
+    return "warble-backup-%s-%s.img" % (safe, when_iso.replace(":", ""))

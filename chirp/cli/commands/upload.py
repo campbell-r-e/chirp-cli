@@ -13,10 +13,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-"""``chirpcli upload`` -- advanced raw image upload.
+"""``warble upload`` -- advanced raw image upload.
 
 This bypasses the per-channel safety gate: it pushes a whole image straight to
-the radio. Prefer ``chirpcli program`` for channel edits; use this only to
+the radio. Prefer ``warble program`` for channel edits; use this only to
 restore a known-good backup. Requires ``--confirm``.
 """
 

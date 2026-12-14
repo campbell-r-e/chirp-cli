@@ -13,9 +13,9 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-"""``chirpcli channels`` -- list/edit/validate channel CSVs. (Phase 3)
+"""``warble channels`` -- list/edit/validate channel CSVs. (Phase 3)
 
-The working format is CHIRP generic-CSV; ``generic_csv.CSVRadio`` is the
+The working format is the generic channel CSV; ``generic_csv.CSVRadio`` is the
 container. The column contract is ``chirp_common.Memory.CSV_FORMAT`` -- we
 never hand-format CSV, always going through ``CSVRadio.save()``.
 """

@@ -13,13 +13,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-"""``chirpcli download`` -- clone a radio's image to a file (backup)."""
+"""``warble download`` -- clone a radio's image to a file (backup)."""
 
 import logging
 
 from chirp.cli import radio_io
 
-LOG = logging.getLogger("chirpcli")
+LOG = logging.getLogger("warble")
 
 
 def register(sub):

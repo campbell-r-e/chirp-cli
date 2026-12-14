@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-"""``chirpcli config`` -- read/edit a radio's settings tree on an image.
+"""``warble config`` -- read/edit a radio's settings tree on an image.
 
 Operates on a saved ``.img`` (download first, edit here, then upload/program).
 Reuses the driver's own ``get_settings``/``set_settings`` -- no new radio

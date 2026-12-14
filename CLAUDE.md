@@ -3,7 +3,7 @@
 ## What this project is
 
 A fork of the official CHIRP project (`kk7ds/chirp`) that adds a command-line interface,
-branded **warble** (`warble`; `chirpcli` is a back-compat alias). Upstream CHIRP is a
+branded **warble** (`warble`). Upstream CHIRP is a
 GUI-first radio programming tool; this fork's reason for existing is the CLI layer on top
 of it.
 
@@ -83,6 +83,13 @@ because it's the same model."
 
 All files are **GPL**. New files carry the GPL header, and any dependency added must be
 GPL-compatible.
+
+**No CHIRP branding in anything a user sees.** Warble's CLI output and `--help`, `--version`,
+log names, backup filenames, `README.md`, `chirp/cli/README.md`, package metadata and the
+warble skill never mention CHIRP. The only references allowed are legal ones: copyright
+headers, `COPYING`, `NOTICE`, and the License section of `README.md`. The internal Python
+package stays named `chirp` (that is what keeps upstream merges working), and upstream's
+own files are left as they are.
 
 ### 5. Upstream integration — how it actually works
 

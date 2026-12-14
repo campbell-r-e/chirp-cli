@@ -18,10 +18,10 @@ Read these, in order:
 Know these two names, because they are easy to confuse:
 
 - **`warble`** (`chirp.cli.app:main`) — *this fork's* JSON-first subcommand CLI. This is
-  the thing being built. `chirpcli` is a back-compat alias for it, and the argparse
-  `prog` string still reads `chirpcli`.
+  the thing being built. It is the only installed command; the `chirpcli` alias was
+  removed, and the argparse `prog` string reads `warble`.
 - **`chirpc`** (`chirp/cli/main.py`, documented by `README.chirpc`) — *upstream's* old
-  flag-based script. Deliberately left untouched. Do not read `README.chirpc` unless the
+  flag-based script, no longer installed as a command. Deliberately left untouched. Do not read `README.chirpc` unless the
   task is specifically about that legacy tool; it does not describe warble.
 
 Then **list** (do not read in full):

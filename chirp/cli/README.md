@@ -1,15 +1,12 @@
-# warble — the CHIRP CLI
+# warble
 
-`warble` is a JSON-first command-line interface for CHIRP. It backs up radios,
+`warble` is a JSON-first command-line interface for radio programming. It backs up radios,
 queries repeater sources, builds and validates channel lists, and writes them to
 hardware behind an explicit confirmation gate.
 
 Every command prints a single JSON object with `--json` and exits on a stable
 set of codes, so it scripts cleanly. Without `--json` it prints human-readable
 text instead.
-
-> Not to be confused with `chirpc`, upstream CHIRP's older flag-based script.
-> That command still exists and is unrelated to this one.
 
 ## Install and run
 
@@ -18,17 +15,15 @@ $ pip install warble
 $ warble --help
 ```
 
-`chirpcli` is a back-compat alias for the same entry point.
-
 ## Global flags
 
 | Flag | Meaning |
 | --- | --- |
 | `--json` | Emit one JSON envelope on stdout instead of human text |
-| `--version` | Print the CHIRP version |
+| `--version` | Print the warble version |
 | `--help` | Usage for any command or subcommand |
 
-CHIRP's standard logging flags (`--verbose`, `--debug-log`, …) are also
+The standard logging flags (`--verbose`, `--debug-log`, …) are also
 accepted.
 
 ## Output contract

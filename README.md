@@ -16,16 +16,10 @@ $ warble --json program uv5rm.img muncie.csv \
 ```
 
 Warble is headless: `pip install warble` gives you a working CLI on any
-platform, with no wxPython and no desktop app. The older `chirpcli` and
-`chirpc` commands still work as aliases.
+platform, with no wxPython and no desktop app.
 
-## Based on CHIRP
+## License
 
-Warble is a fork of **[CHIRP](https://chirpmyradio.com)**, created by Dan Smith
-(KK7DS) and contributors, and remains GPL-3.0-only. The huge, actively
-maintained CHIRP radio-driver base is the heart of this project; the importable
-Python package is kept named `chirp` so upstream updates continue to merge. See
-[`NOTICE`](NOTICE) for full attribution.
-
-When submitting PRs, please see
-[this file](.github/pull_request_template.md) for rules and guidelines.
+Warble is licensed GPL-3.0-only. It is derived from CHIRP
+(https://chirpmyradio.com), copyright Dan Smith (KK7DS) and contributors. See
+[`NOTICE`](NOTICE) and [`COPYING`](COPYING).
