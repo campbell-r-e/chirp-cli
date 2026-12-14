@@ -83,7 +83,6 @@ def main(argv=None):
     emit = output.Emitter(command, args.json)
     try:
         data = args.func(args)
-        return emit.ok(data)
     except output.CliError as e:
         return emit.fail(e)
     except services_errors.ServiceError as e:
@@ -99,6 +98,15 @@ def main(argv=None):
         LOG.exception("unhandled error in %s", command)
         return emit.fail(output.CliError(
             str(e), code="internal", exit_code=1))
+    # The handler succeeded (and may have written to a radio or a file), so a
+    # rendering failure must not be reported as a failed command.
+    try:
+        return emit.ok(data)
+    except Exception as e:
+        LOG.exception("output failed after %s succeeded", command)
+        print("warning: %s succeeded but its output could not be rendered: "
+              "%s" % (command, e), file=sys.stderr)
+        return output.EXIT_OK
 
 
 if __name__ == "__main__":

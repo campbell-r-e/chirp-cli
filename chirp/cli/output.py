@@ -86,7 +86,8 @@ class Emitter:
         if self.as_json:
             print(json.dumps({"status": "ok",
                               "command": self.command,
-                              "data": data or {}}))
+                              "data": data or {}},
+                             default=str))
         elif human is not None:
             print(human)
         elif data is not None:

@@ -216,9 +216,9 @@ def cmd_set(args):
 
     try:
         radio.set_settings(settings)
-        radio.save_mmap(args.file)
     except Exception as e:
-        raise CliError("failed to write setting: %s" % e,
-                       code="usage", exit_code=EXIT_USAGE)
+        raise CliError("failed to apply setting: %s" % e,
+                       code="validation", exit_code=EXIT_VALIDATION)
+    radio_io.save_image_atomic(radio, args.file)
     result["written"] = True
     return result

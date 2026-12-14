@@ -22,7 +22,7 @@ restore a known-good backup. Requires ``--confirm``.
 
 from chirp import chirp_common
 from chirp.cli import radio_io
-from chirp.cli.output import CliError, EXIT_HARDWARE, EXIT_USAGE
+from chirp.cli.output import CliError, EXIT_HARDWARE
 
 
 def register(sub):
@@ -42,19 +42,20 @@ def cmd_upload(args):
     if not issubclass(rclass, chirp_common.CloneModeRadio):
         raise CliError("%s is not a clone-mode radio" % args.radio,
                        code="hardware", exit_code=EXIT_HARDWARE)
+    # Validate the image and its match to --radio before any port is opened,
+    # even for a dry run, so a bad image is caught while it is still harmless.
+    radio = radio_io.require_image_matches(rclass, args.image)
     if not args.confirm:
         return {"dry_run": True, "image": args.image, "radio": args.radio,
                 "note": "re-run with --confirm to write the image"}
 
-    radio = rclass(radio_io.open_serial(args.port, rclass.BAUD_RATE))
+    pipe = radio_io.open_serial(args.port, rclass.BAUD_RATE)
     try:
-        radio.load_mmap(args.image)
-    except Exception as e:
-        raise CliError("cannot load image %r: %s" % (args.image, e),
-                       code="usage", exit_code=EXIT_USAGE)
-    try:
+        radio.set_pipe(pipe)
         radio.sync_out()
     except Exception as e:
         raise CliError("upload failed: %s" % e,
                        code="hardware", exit_code=EXIT_HARDWARE)
+    finally:
+        radio_io.close_serial(pipe)
     return {"uploaded": True, "image": args.image, "radio": args.radio}
