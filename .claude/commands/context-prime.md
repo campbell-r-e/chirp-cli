@@ -6,14 +6,14 @@ Read these, in order:
    command does, and how it relates to upstream CHIRP.
 2. `CLAUDE.md` — the rules for working here. Branching, the PR gate, hardware safety,
    licensing, upstream sync, and where code is allowed to go. **These are binding.**
-3. `docs/chirpcli-spec.md` — the design contract for warble's CLI: why it exists, the
-   subcommand grammar, the JSON envelope, and the non-negotiable write-safety path
-   (validate every channel via `import_logic.import_mem` → diff → `--confirm` → backup →
-   write).
+3. `chirp/cli/README.md` — the subcommand grammar, the JSON envelope and exit codes.
 4. `chirp/cli/app.py` — the entry point and how a command module gets wired up
    (each module in `chirp/cli/commands/` exposes a `register(sub)`).
 5. `chirp/cli/output.py` — the JSON envelope, human formatter, and exit codes. Every
    command speaks this contract; don't invent a second one.
+
+The write-safety path is non-negotiable: validate every channel via
+`import_logic.import_mem` → diff → `--confirm` → backup → write.
 
 **`warble`** (`chirp.cli.app:main`) is this fork's JSON-first subcommand CLI and the only
 CLI in the tree; upstream's `chirpc` and the `chirpcli` alias are gone.
@@ -22,18 +22,11 @@ Then **list** (do not read in full):
 
 - `chirp/cli/commands/` — the commands that exist.
 - `chirp/services/` — the headless service layer (`query`, `bands`, `errors`). UI-agnostic
-  operations shared by the CLI and the GUI; raises `ServiceError` subclasses that each
-  frontend maps to its own contract. Risky logic belongs here, not in a command module.
+  operations behind the CLI; raises `ServiceError` subclasses that the CLI maps to its
+  own contract. Risky logic belongs here, not in a command module.
 
 Read an individual command or service module only when the task actually involves it —
 reading all of them up front wastes context.
-
-Two more, only when relevant:
-
-- `docs/chirpcli-implementation.md` — file-by-file build guide, if you're adding to the CLI.
-- `docs/rebrand-warble.md` — what the CHIRP → Warble rebrand deliberately deferred (snap,
-  AppStream/desktop ids, upstream driver URLs) and why, if you're touching branding or
-  packaging.
 
 When you're done, report back:
 
