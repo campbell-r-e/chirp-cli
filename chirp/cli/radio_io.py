@@ -27,8 +27,7 @@ import tempfile
 import serial
 
 from chirp import directory, chirp_common, errors
-from chirp.cli.output import (
-    CliError, EXIT_NOTFOUND, EXIT_HARDWARE, EXIT_USAGE)
+from chirp.cli.output import CliError
 
 LOG = logging.getLogger("warble.radio_io")
 
@@ -50,13 +49,21 @@ def _attach_log(pipe):
 
 
 def resolve_radio_class(model):
-    """Look up a driver class by its identification string."""
-    try:
-        return directory.get_radio(model)
-    except Exception:
+    """Look up a driver class by its identification string.
+
+    An unknown model is ``not_found``; anything else going wrong in the
+    lookup is a driver problem and surfaces as ``internal`` with its message.
+    """
+    if model not in directory.DRV_TO_RADIO:
         raise CliError(
             "unknown radio model %r (see `warble radios list`)" % model,
-            code="not_found", exit_code=EXIT_NOTFOUND)
+            code="not_found")
+    try:
+        return directory.get_radio(model)
+    except Exception as e:
+        LOG.exception("driver lookup failed for %r", model)
+        raise CliError("cannot load the driver for %r: %s" % (model, e),
+                       code="internal")
 
 
 def open_serial(port, baud):
@@ -72,33 +79,33 @@ def open_serial(port, baud):
         return _attach_log(s)
     except Exception as e:
         raise CliError("cannot open serial port %r: %s" % (port, e),
-                       code="hardware", exit_code=EXIT_HARDWARE)
+                       code="hardware")
 
 
 def radio_from_image(path):
     """Auto-detect and load a radio from a saved .img file."""
     if not os.path.exists(path):
         raise CliError("image file %r does not exist" % path,
-                       code="not_found", exit_code=EXIT_NOTFOUND)
+                       code="not_found")
     try:
         return directory.get_radio_by_image(path)
     except (errors.ImageDetectFailed, errors.InvalidDataError) as e:
         raise CliError("%r is not a recognized radio image: %s" % (path, e),
-                       code="usage", exit_code=EXIT_USAGE)
+                       code="usage")
 
 
 def radio_from_csv(path):
     """Load a generic-CSV radio container from a file path."""
     if not os.path.exists(path):
         raise CliError("CSV file %r does not exist" % path,
-                       code="not_found", exit_code=EXIT_NOTFOUND)
+                       code="not_found")
     from chirp.drivers import generic_csv
     try:
         return generic_csv.CSVRadio(path)
     except (errors.InvalidDataError, errors.ImageDetectFailed,
             UnicodeDecodeError) as e:
         raise CliError("%r is not a valid channel CSV: %s" % (path, e),
-                       code="usage", exit_code=EXIT_USAGE)
+                       code="usage")
 
 
 def download_image(model, port, dest_path, status_fn=None):
@@ -106,7 +113,7 @@ def download_image(model, port, dest_path, status_fn=None):
     rclass = resolve_radio_class(model)
     if not issubclass(rclass, chirp_common.CloneModeRadio):
         raise CliError("%s is not a clone-mode radio" % model,
-                       code="hardware", exit_code=EXIT_HARDWARE)
+                       code="hardware")
     # Refuse before touching the port: a download must never replace an
     # existing file (it may be the only restore point).
     require_new_file(dest_path)
@@ -120,7 +127,7 @@ def download_image(model, port, dest_path, status_fn=None):
             radio.save_mmap(dest_path)
         except Exception as e:
             raise CliError("download failed: %s" % e,
-                           code="hardware", exit_code=EXIT_HARDWARE)
+                           code="hardware")
     finally:
         close_serial(pipe)
     return radio
@@ -139,7 +146,7 @@ def require_new_file(path):
     if os.path.lexists(path):
         raise CliError(
             "refusing to overwrite existing file %r; choose a new name" % path,
-            code="usage", exit_code=EXIT_USAGE,
+            code="usage",
             details=[{"path": path}])
 
 
@@ -155,7 +162,7 @@ def require_image_matches(rclass, image_path):
         raise CliError(
             "image is %s, not the requested radio %s" % (
                 radio.__class__.__name__, rclass.__name__),
-            code="usage", exit_code=EXIT_USAGE)
+            code="usage")
     return radio
 
 
@@ -188,7 +195,7 @@ def save_image_atomic(radio, path, overwrite=True):
         raise
     except Exception as e:
         raise CliError("cannot save image %r (original left intact): %s" % (
-            path, e), code="hardware", exit_code=EXIT_HARDWARE)
+            path, e), code="hardware")
     finally:
         try:
             os.unlink(tmp)

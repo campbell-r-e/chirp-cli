@@ -21,7 +21,9 @@ JSON, branch on exit codes, and get explicit human sign-off before any write.
    run `channels validate --for <MODEL>` clean, (b) run `program` in dry-run
    and shown the user the diff, and (c) received explicit approval to write.
 3. **Never skip the backup, and never reuse a backup filename.** Do not pass
-   `--no-backup` unless the user explicitly insists. Every `download` target gets
+   `--no-backup` unless the user explicitly insists; a hardware write with
+   `--no-backup` is refused (exit 2) unless `--i-understand-no-restore` is also
+   passed, which you must never add on your own. Every `download` target gets
    a dated, model-qualified name. `download` and `program` refuse (exit 2) to
    overwrite an existing file, so a second run cannot silently replace the
    restore point from the first.

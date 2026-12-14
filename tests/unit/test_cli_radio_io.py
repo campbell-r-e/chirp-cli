@@ -15,8 +15,11 @@
 
 """Regression tests for chirp.cli.radio_io serial-pipe setup."""
 
+from unittest import mock
+
 from tests.unit import base
 from chirp.cli import radio_io
+from chirp.cli.output import CliError
 
 
 class _BarePipe:
@@ -51,3 +54,22 @@ class TestAttachLog(base.BaseTest):
         radio_io._attach_log(pipe)
         pipe.log("hello")
         self.assertEqual(pipe.messages, ["hello"])
+
+
+class TestResolveRadioClass(base.BaseTest):
+    def test_unknown_model_is_not_found(self):
+        with self.assertRaises(CliError) as cm:
+            radio_io.resolve_radio_class("No Such Radio")
+        self.assertEqual(cm.exception.code, "not_found")
+        self.assertEqual(cm.exception.exit_code, 6)
+
+    def test_driver_failure_is_internal_with_real_message(self):
+        with mock.patch.object(radio_io.directory, "get_radio",
+                               side_effect=ImportError("boom in driver")), \
+             mock.patch.dict(radio_io.directory.DRV_TO_RADIO,
+                             {"Fake_Model": object}):
+            with self.assertRaises(CliError) as cm:
+                radio_io.resolve_radio_class("Fake_Model")
+        self.assertEqual(cm.exception.code, "internal")
+        self.assertEqual(cm.exception.exit_code, 1)
+        self.assertIn("boom in driver", cm.exception.message)

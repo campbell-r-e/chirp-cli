@@ -22,14 +22,13 @@ exposes the existing driver capability as a CLI verb. Dry-run (the default)
 validates and scales the image offline; ``--confirm`` performs the write.
 """
 
+import importlib
 import logging
 import os
-import sys
 
 from chirp import errors
 from chirp.cli import radio_io
-from chirp.cli.output import (
-    CliError, EXIT_USAGE, EXIT_HARDWARE, EXIT_NOTFOUND)
+from chirp.cli.output import CliError
 
 LOG = logging.getLogger("warble")
 
@@ -54,24 +53,48 @@ def register(sub):
     inf.set_defaults(func=cmd_info, command_path="bootscreen.info")
 
 
+# The driver modules that implement boot-screen upload, and the names warble
+# relies on in them. Each name is looked up explicitly so an upstream rename
+# fails loudly instead of looking like an unsupported model.
+_DRIVER_MODULES = ("chirp.drivers.baofeng_uv17Pro",)
+_FAMILY_NAME = "BF5RM"
+_API_NAMES = {"convert": "_bs_image_to_rgb565",
+              "upload": "_upload_boot_screen",
+              "width": "_BS_WIDTH",
+              "height": "_BS_HEIGHT"}
+
+
+def _broken(rclass, name):
+    return CliError(
+        "boot-screen support is broken for %s: %s missing" % (
+            rclass.MODEL, name), code="internal")
+
+
 def _bootscreen_api(rclass):
     """Return the driver's boot-screen hooks if ``rclass`` supports them.
 
-    Returns a dict with ``convert``, ``upload``, ``width``, ``height`` or None.
-    Capability lives in the BF5RM driver family; detect it generically via the
-    driver module rather than hard-coding a model list.
+    Returns a dict with ``convert``, ``upload``, ``width``, ``height`` or None
+    when the model simply has no boot-screen support. If a known driver module
+    no longer exposes a name warble needs, raises an internal :class:`CliError`
+    instead -- that is a bug, not an unsupported model.
     """
-    mod = sys.modules.get(rclass.__module__)
-    if not mod:
-        return None
-    convert = getattr(mod, "_bs_image_to_rgb565", None)
-    upload = getattr(mod, "_upload_boot_screen", None)
-    family = getattr(mod, "BF5RM", None)
-    if not (convert and upload and family and issubclass(rclass, family)):
-        return None
-    return {"convert": convert, "upload": upload,
-            "width": getattr(mod, "_BS_WIDTH", None),
-            "height": getattr(mod, "_BS_HEIGHT", None)}
+    for modname in _DRIVER_MODULES:
+        try:
+            mod = importlib.import_module(modname)
+        except ImportError:
+            raise _broken(rclass, modname)
+        family = getattr(mod, _FAMILY_NAME, None)
+        if family is None:
+            raise _broken(rclass, _FAMILY_NAME)
+        if not issubclass(rclass, family):
+            continue
+        api = {}
+        for key, name in _API_NAMES.items():
+            if not hasattr(mod, name):
+                raise _broken(rclass, name)
+            api[key] = getattr(mod, name)
+        return api
+    return None
 
 
 def cmd_info(args):
@@ -91,11 +114,11 @@ def cmd_upload(args):
         raise CliError(
             "%s does not support boot-screen upload (supported: the Baofeng "
             "5RM / K5-Plus / UV-5RM Plus / AR-5RM family)" % args.radio,
-            code="not_found", exit_code=EXIT_NOTFOUND)
+            code="not_found")
 
     if not os.path.exists(args.image):
         raise CliError("image file %r does not exist" % args.image,
-                       code="not_found", exit_code=EXIT_NOTFOUND)
+                       code="not_found")
 
     # Convert + auto-scale offline first, so a bad or unsupported image fails
     # before we ever open the serial port (mirrors the driver's own
@@ -103,10 +126,10 @@ def cmd_upload(args):
     try:
         img_data = api["convert"](args.image)
     except errors.RadioError as e:
-        raise CliError(str(e), code="usage", exit_code=EXIT_USAGE)
+        raise CliError(str(e), code="usage")
     except Exception as e:
         raise CliError("cannot process image %r: %s" % (args.image, e),
-                       code="usage", exit_code=EXIT_USAGE)
+                       code="usage")
 
     summary = {"radio": args.radio, "image": args.image,
                "target_size": {"width": api["width"],
@@ -125,12 +148,9 @@ def cmd_upload(args):
         radio.status_fn = lambda s: LOG.info("%s", s)
     try:
         api["upload"](radio, img_data)
-    except errors.RadioError as e:
-        raise CliError("boot-screen upload failed: %s" % e,
-                       code="hardware", exit_code=EXIT_HARDWARE)
     except Exception as e:
         raise CliError("boot-screen upload failed: %s" % e,
-                       code="hardware", exit_code=EXIT_HARDWARE)
+                       code="hardware")
     finally:
         try:
             radio.pipe.reset_input_buffer()

@@ -116,3 +116,30 @@ class TestCliBootscreen(base.BaseTest):
                 self._run("upload", "--radio", SUPPORTED, "--port",
                           "/dev/null", "--image", self.img, "--confirm")
         fake_pipe.close.assert_called_once()
+
+
+class TestBootscreenContract(base.BaseTest):
+    def test_driver_still_exposes_every_name_warble_uses(self):
+        import importlib
+        mod = importlib.import_module(bootscreen._DRIVER_MODULES[0])
+        for name in (bootscreen._FAMILY_NAME,
+                     *bootscreen._API_NAMES.values()):
+            self.assertTrue(hasattr(mod, name), "driver lost %s" % name)
+
+    def test_missing_name_is_internal_not_unsupported(self):
+        rclass = baofeng_uv17Pro.BF5RM
+        saved = baofeng_uv17Pro._BS_WIDTH
+        del baofeng_uv17Pro._BS_WIDTH
+        try:
+            with self.assertRaises(CliError) as cm:
+                bootscreen._bootscreen_api(rclass)
+        finally:
+            baofeng_uv17Pro._BS_WIDTH = saved
+        self.assertEqual(cm.exception.code, "internal")
+        self.assertEqual(cm.exception.exit_code, 1)
+        self.assertIn("_BS_WIDTH missing", cm.exception.message)
+        self.assertIn(rclass.MODEL, cm.exception.message)
+
+    def test_unrelated_model_is_none(self):
+        from chirp.drivers import uv5r
+        self.assertIsNone(bootscreen._bootscreen_api(uv5r.BaofengUV5R))

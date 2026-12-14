@@ -23,8 +23,7 @@ logic. ``set`` is dry-run by default and only writes the image with
 
 from chirp import settings as S
 from chirp.cli import radio_io
-from chirp.cli.output import (
-    CliError, EXIT_USAGE, EXIT_VALIDATION, EXIT_NOTFOUND)
+from chirp.cli.output import CliError
 
 
 def register(sub):
@@ -58,10 +57,10 @@ def _load(path):
         settings = radio.get_settings()
     except Exception as e:
         raise CliError("this radio has no editable settings: %s" % e,
-                       code="usage", exit_code=EXIT_USAGE)
+                       code="usage")
     if not settings:
         raise CliError("this radio exposes no settings",
-                       code="usage", exit_code=EXIT_USAGE)
+                       code="usage")
     return radio, settings
 
 
@@ -129,12 +128,12 @@ def _resolve(index, name):
                if s.get_name() == name or p.split(".")[-1] == name]
     if not matches:
         raise CliError("no setting named %r (see `config list`)" % name,
-                       code="not_found", exit_code=EXIT_NOTFOUND)
+                       code="not_found")
     if len(matches) > 1:
         paths = ", ".join(sorted(p for p, _ in matches))
         raise CliError(
             "ambiguous setting %r; use a full path (%s)" % (name, paths),
-            code="usage", exit_code=EXIT_USAGE)
+            code="usage")
     return matches[0][1]
 
 
@@ -147,19 +146,19 @@ def _coerce(setting, raw):
         if s in ("0", "false", "no", "off", "n"):
             return False
         raise CliError("boolean value must be true/false (got %r)" % raw,
-                       code="validation", exit_code=EXIT_VALIDATION)
+                       code="validation")
     if vtype == "integer":
         try:
             return int(raw)
         except ValueError:
             raise CliError("integer value required (got %r)" % raw,
-                           code="validation", exit_code=EXIT_VALIDATION)
+                           code="validation")
     if vtype == "float":
         try:
             return float(raw)
         except ValueError:
             raise CliError("numeric value required (got %r)" % raw,
-                           code="validation", exit_code=EXIT_VALIDATION)
+                           code="validation")
     return raw
 
 
@@ -191,11 +190,11 @@ def cmd_set(args):
 
     if not _is_scalar(setting):
         raise CliError("setting %r is compound and cannot be set here" % path,
-                       code="usage", exit_code=EXIT_USAGE)
+                       code="usage")
     if setting.has_apply_callback():
         raise CliError(
             "setting %r triggers a device action; use its dedicated command"
-            % path, code="usage", exit_code=EXIT_USAGE)
+            % path, code="usage")
 
     old = _describe(path, setting)["value"]
     new = _coerce(setting, args.value)
@@ -203,7 +202,7 @@ def cmd_set(args):
         setting.value = new                 # validates (range/options/etc.)
     except S.InvalidValueError as e:
         raise CliError("invalid value for %s: %s" % (path, e),
-                       code="validation", exit_code=EXIT_VALIDATION)
+                       code="validation")
     applied = _describe(path, setting)["value"]
 
     result = {"file": args.file, "path": path,
@@ -218,7 +217,7 @@ def cmd_set(args):
         radio.set_settings(settings)
     except Exception as e:
         raise CliError("failed to apply setting: %s" % e,
-                       code="validation", exit_code=EXIT_VALIDATION)
+                       code="validation")
     radio_io.save_image_atomic(radio, args.file)
     result["written"] = True
     return result

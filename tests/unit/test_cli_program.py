@@ -24,6 +24,7 @@ from tests.unit import base
 from chirp import chirp_common, directory
 from chirp.cli import app
 from chirp.cli.commands import program
+from chirp.services import program as program_service
 from chirp.cli.output import CliError, EXIT_VALIDATION, EXIT_USAGE
 
 IMG = os.path.join(os.path.dirname(__file__), '..', 'images',
@@ -230,7 +231,7 @@ class TestCliProgram(base.BaseTest):
             m.number = n
             m.freq = 146520000
             plan.append(m)
-        diff = program._diff(dst, plan)
+        diff = program_service.diff_plan(dst, plan)
         self.assertEqual(diff["unreadable"], [1])
         self.assertNotIn(1, diff["added"])
 
@@ -240,7 +241,7 @@ class TestCliProgram(base.BaseTest):
         m = chirp_common.Memory()
         m.number = 0
         with self.assertRaises(RuntimeError):
-            program._diff(dst, [m])
+            program_service.diff_plan(dst, [m])
 
     def test_non_clone_radio_with_port_is_refused(self):
         dst = self._recording_dst()
@@ -303,3 +304,66 @@ class TestMainRendering(base.BaseTest):
         self.assertEqual(envelope["status"], "ok")
         self.assertEqual(envelope["data"], {})
         self.assertIn("cannot render", envelope["render_error"])
+
+
+class TestNoRestoreAck(base.BaseTest):
+    def setUp(self):
+        super().setUp()
+        self.tempdir = tempfile.mkdtemp()
+        self.parser = app.build_parser()
+        self.img = os.path.join(self.tempdir, 'cur.img')
+        shutil.copy(IMG, self.img)
+        from chirp.drivers import generic_csv
+        radio = generic_csv.CSVRadio(None)
+        radio.clear()
+        m = chirp_common.Memory()
+        m.number = 0
+        m.empty = False
+        m.freq = 146520000
+        radio.set_memory(m)
+        self.csv = os.path.join(self.tempdir, 'p.csv')
+        radio.save(self.csv)
+
+    def _hw(self, *extra):
+        dst = directory.get_radio_by_image(self.img)
+        self.calls = []
+        dst.set_memory = lambda *a, **k: self.calls.append('set_memory')
+        dst.sync_out = lambda *a, **k: self.calls.append('sync_out')
+        dst.set_pipe = lambda *a, **k: None
+        args = self.parser.parse_args(
+            ["--json", "program", self.img, self.csv, "--radio", MODEL,
+             "--port", "/dev/null", "--confirm", "--no-backup", *extra])
+        with mock.patch.object(program.radio_io, 'radio_from_image',
+                               return_value=dst), \
+             mock.patch.object(program.radio_io, 'open_serial',
+                               return_value=mock.MagicMock()):
+            return args.func(args)
+
+    def test_hardware_no_backup_refused_without_ack(self):
+        with self.assertRaises(CliError) as cm:
+            self._hw()
+        self.assertEqual(cm.exception.exit_code, EXIT_USAGE)
+        self.assertEqual(cm.exception.code, "usage")
+        self.assertIn("no restore point", cm.exception.message)
+        self.assertEqual(self.calls, [])
+
+    def test_hardware_no_backup_allowed_with_ack(self):
+        data = self._hw("--i-understand-no-restore")
+        self.assertEqual(data["written"], 1)
+        self.assertIsNone(data["backup"])
+        self.assertIn('sync_out', self.calls)
+
+    def test_offline_no_backup_needs_no_ack(self):
+        args = self.parser.parse_args(
+            ["--json", "program", self.img, self.csv, "--confirm",
+             "--no-backup"])
+        self.assertEqual(args.func(args)["written"], 1)
+
+    def test_hardware_dry_run_no_backup_not_refused(self):
+        dst = directory.get_radio_by_image(self.img)
+        args = self.parser.parse_args(
+            ["--json", "program", self.img, self.csv, "--radio", MODEL,
+             "--port", "/dev/null", "--no-backup"])
+        with mock.patch.object(program.radio_io, 'radio_from_image',
+                               return_value=dst):
+            self.assertTrue(args.func(args)["dry_run"])

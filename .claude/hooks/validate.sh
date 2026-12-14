@@ -63,8 +63,9 @@ the write-time check back on. Writes are not blocked meanwhile."
     if ! PY="$(find_python)"; then
         warn_once csv \
             "Channel-CSV validation is being SKIPPED: no Python on this
-machine can import the chirp package, so out-of-band and bad-tone rows will
-not be caught on write. Writes are not blocked meanwhile."
+machine can import the chirp package, so the coarse band and tone sanity check
+will not run on write (use 'warble channels validate --for MODEL' for the
+per-radio check). Writes are not blocked meanwhile."
         exit 0
     fi
     out="$("$PY" "$ROOT/.claude/hooks/validate_channels.py" "$FILE" 2>&1)" \

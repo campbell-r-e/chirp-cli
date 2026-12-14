@@ -63,3 +63,8 @@ class NetworkError(ServiceError):
 class NotFoundError(ServiceError):
     """Unknown model, missing file, unknown stock/place, etc."""
     code = "not_found"
+
+
+class InternalError(ServiceError):
+    """An unexpected failure inside warble or a driver (not the caller's)."""
+    code = "internal"

@@ -18,17 +18,21 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-"""Validate a native channel CSV.
+"""Coarse sanity check of a native channel CSV, run when a CSV is written.
 
-`warble program` takes one of these and writes it to a physical radio, so a
-bad row here is not a style problem -- it is a radio transmitting somewhere it
-should not. A generic CSV linter will happily call such a file "valid".
+This is NOT a legality or per-radio check. It compares frequencies against a
+coarse, static map of common amateur and GMRS bands (chirp.services.bands)
+and checks a few obvious data-entry mistakes. A file that passes here can
+still contain a frequency a given radio cannot or must not transmit on, and
+a file that fails may be fine for some radios. The per-radio authority is
+`warble channels validate --for MODEL` and the safety gate in `warble
+program`; always rely on those before writing to a radio.
 
-Checks, in rough order of how much trouble they save:
+Checks (all coarse):
 
-  * transmit frequency out of band -- receive can be legal while rx+offset
-    lands outside the allocation
-  * receive frequency out of band
+  * transmit frequency outside every band in the coarse map -- receive can
+    be inside while rx+offset lands outside
+  * receive frequency outside every band in the coarse map
   * duplex/offset disagreement (shift direction set, offset zero)
   * CTCSS tone or DTCS code the hardware cannot represent
   * unknown emission mode
