@@ -146,6 +146,9 @@ every edit to an upstream file is a conflict on the next upstream sync.
 - `chirp/cli/commands/` — new CLI functionality goes here, one module per command
   (`bootscreen`, `channels`, `config`, `download`, `program`, `query`, `radios`, `upload`)
 - `chirp/cli/app.py`, `chirp/cli/output.py`, `chirp/cli/radio_io.py` — shared CLI plumbing
+- `skills/warble/` — the warble skill. `.claude/skills/warble` is a symlink to it, so edit
+  only `skills/warble/`. On Windows, clone with `git config core.symlinks true` (needs
+  developer mode); otherwise the link checks out as a small text file.
 - `chirp/services/` — the headless, UI-agnostic service layer (`query`, `bands`,
   `errors`). **Risky logic belongs here, not in a command module.** Raises `ServiceError`
   subclasses that the CLI maps to its own contract. It no longer has a second frontend,

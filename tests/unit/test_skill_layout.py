@@ -25,6 +25,12 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 class TestSkillLayout(base.BaseTest):
     def test_claude_skill_is_symlink_to_canonical_copy(self):
         link = os.path.join(ROOT, '.claude', 'skills', 'warble')
+        if os.name == 'nt' and os.path.isfile(link):
+            # git checks symlinks out as small text files unless
+            # core.symlinks is enabled (Windows developer mode).
+            with open(link) as f:
+                self.assertEqual(f.read().strip(), '../../skills/warble')
+            return
         self.assertTrue(os.path.islink(link))
         self.assertEqual(os.path.realpath(link),
                          os.path.realpath(os.path.join(ROOT, 'skills',

@@ -4,7 +4,9 @@
 # silently and everyone would believe they are covered, so say so once on
 # stderr (non-blocking: the hooks still fail open).
 if ! command -v jq >/dev/null 2>&1; then
-    _jq_stamp="${TMPDIR:-/tmp}/warble-hookwarn-nojq"
+    # Without jq the session id in the hook input can't be read, so key the
+    # stamp on the user and the parent (Claude) process instead.
+    _jq_stamp="${TMPDIR:-/tmp}/warble-hookwarn-$(id -u)-${PPID}-nojq"
     if [ ! -e "$_jq_stamp" ]; then
         : >"$_jq_stamp" 2>/dev/null || true
         echo "warble hooks: jq is not installed, so the validation hooks are DISABLED" >&2
