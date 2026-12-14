@@ -25,7 +25,7 @@ from importlib.resources import files
 from chirp import chirp_common
 from chirp.drivers import generic_csv
 from chirp.cli import output, radio_io
-from chirp.cli.output import CliError, EXIT_VALIDATION, EXIT_NOTFOUND
+from chirp.cli.output import CliError
 from chirp.services import errors as service_errors
 from chirp.services import program as program_service
 
@@ -129,9 +129,15 @@ def _find_stock(name):
     return None
 
 
-def _load_csv(path_or_traversable):
+def _new_csv():
+    """An empty in-memory channel CSV container."""
     radio = generic_csv.CSVRadio(None)
     radio.clear()
+    return radio
+
+
+def _load_csv(path_or_traversable):
+    radio = _new_csv()
     radio.load(str(path_or_traversable))
     return radio
 
@@ -149,9 +155,7 @@ def _open_or_new_csv(path):
     import os
     if os.path.exists(path):
         return radio_io.radio_from_csv(path)
-    radio = generic_csv.CSVRadio(None)
-    radio.clear()
-    return radio
+    return _new_csv()
 
 
 def cmd_set(args):
@@ -187,7 +191,7 @@ def cmd_set(args):
                 setattr(mem, field, value)
     except ValueError as e:
         raise CliError("invalid value: %s" % e,
-                       code="validation", exit_code=EXIT_VALIDATION)
+                       code="validation")
 
     radio.set_memory(mem)
     radio.save(args.file)
@@ -203,8 +207,7 @@ def cmd_erase(args):
 
 
 def cmd_merge(args):
-    out = generic_csv.CSVRadio(None)
-    out.clear()
+    out = _new_csv()
     seen = set()
     n = 0
 
@@ -230,7 +233,7 @@ def cmd_merge(args):
         src = _find_stock(stock)
         if src is None:
             raise CliError("unknown stock config %r" % stock,
-                           code="not_found", exit_code=EXIT_NOTFOUND)
+                           code="not_found")
         append_from(_load_csv(src))
 
     out.save(args.output)
@@ -249,7 +252,7 @@ def cmd_validate(args):
     if errors_:
         raise CliError(
             "%d channel(s) incompatible with %s" % (errors_, args.for_model),
-            code="validation", exit_code=EXIT_VALIDATION,
+            code="validation",
             details=[c for c in results if not c["ok"]])
     return data
 
@@ -258,7 +261,7 @@ def cmd_import_stock(args):
     src = _find_stock(args.name)
     if src is None:
         raise CliError("unknown stock config %r" % args.name,
-                       code="not_found", exit_code=EXIT_NOTFOUND)
+                       code="not_found")
     radio = _load_csv(src)
     radio.save(args.output)
     count = sum(1 for _ in program_service.iter_memories(radio))
