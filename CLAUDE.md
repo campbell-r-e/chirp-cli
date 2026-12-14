@@ -63,7 +63,7 @@ call for merging, stop and open a PR instead.
 All of the following must pass. Lint and type-check both live in the `style` target:
 
 ```bash
-tox -e style    # cpep8 (flake8/pep8) + mypy --config-file .mypy.ini
+tox -e style    # cpep8 (flake8/pep8) + mypy (config in pyproject.toml)
 tox -e unit     # pytest tests/unit
 ```
 
@@ -150,9 +150,10 @@ every edit to an upstream file is a conflict on the next upstream sync.
 - `chirp/wxui/` and the desktop packaging — see the GUI drop policy in §5. Do not
   re-add them by hand; adding something back means removing it from
   `.github/upstream-drop-paths.txt`, which is a deliberate act.
-- `chirp/config.py` and `chirp/serialtrace.py` were rescued out of `chirp/wxui/` and are
-  upstream-maintained at their old paths. Upstream fixes arrive as modify/delete
-  conflicts and must be ported by hand.
+- `chirp/config.py` was rescued out of `chirp/wxui/` and is upstream-maintained at its
+  old path. Upstream fixes arrive as modify/delete conflicts and must be ported by hand.
+  (`chirp/serialtrace.py` was rescued the same way, but upstream has since moved it to
+  `chirp/serialtrace.py` too, so it merges normally; only its `config` import differs.)
 
 If a change genuinely requires touching an upstream file, say so explicitly in the PR so
 the upstream-sync cost is a decision rather than a surprise.

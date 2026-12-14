@@ -53,7 +53,7 @@ the write-time check back on. Writes are not blocked meanwhile."
     if [ $rc -eq 0 ] && [ -x "$STYLE/mypy" ]; then
         case "$REL" in
         chirp/*)
-            out="$("$STYLE/mypy" --config-file "$ROOT/.mypy.ini" \
+            out="$("$STYLE/mypy" --config-file "$ROOT/pyproject.toml" \
                    "$FILE" 2>&1)" || rc=1
             ;;
         esac

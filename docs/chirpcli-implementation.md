@@ -624,7 +624,7 @@ Follow existing patterns in `tests/unit/`. No hardware, no live network.
 
 Run: `pytest tests/unit/test_cli_*.py`. Also add to the existing `tox` `unit`
 env. Style: the repo lints with `tools/cpep8.py` + flake8 + mypy (<2.0) — keep
-lines ≤79 cols and type-annotate public functions to match `.mypy.ini`.
+lines ≤79 cols and type-annotate public functions to match the `[tool.mypy]` config in `pyproject.toml`.
 
 ---
 
