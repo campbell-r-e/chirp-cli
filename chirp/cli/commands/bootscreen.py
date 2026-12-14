@@ -119,7 +119,8 @@ def cmd_upload(args):
                            "to upload")
         return summary
 
-    radio = rclass(radio_io.open_serial(args.port, rclass.BAUD_RATE))
+    pipe = radio_io.open_serial(args.port, rclass.BAUD_RATE)
+    radio = rclass(pipe)
     if not args.json:
         radio.status_fn = lambda s: LOG.info("%s", s)
     try:
@@ -135,6 +136,7 @@ def cmd_upload(args):
             radio.pipe.reset_input_buffer()
         except Exception:
             pass
+        radio_io.close_serial(pipe)
 
     summary["uploaded"] = True
     return summary

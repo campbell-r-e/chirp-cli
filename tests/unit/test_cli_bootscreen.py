@@ -19,6 +19,7 @@ import tempfile
 from unittest import mock
 
 from tests.unit import base
+from chirp import errors
 from chirp.cli import app
 from chirp.cli.commands import bootscreen
 from chirp.cli.output import CliError, EXIT_NOTFOUND
@@ -103,3 +104,15 @@ class TestCliBootscreen(base.BaseTest):
         up.assert_called_once()
         _radio, data = up.call_args[0]
         self.assertEqual(len(data), RGB565_BYTES)
+        fake_pipe.close.assert_called_once()
+
+    def test_failed_upload_still_closes_port(self):
+        fake_pipe = mock.MagicMock()
+        with mock.patch.object(bootscreen.radio_io, "open_serial",
+                               return_value=fake_pipe), \
+             mock.patch.object(baofeng_uv17Pro, "_upload_boot_screen",
+                               side_effect=errors.RadioError("no ack")):
+            with self.assertRaises(CliError):
+                self._run("upload", "--radio", SUPPORTED, "--port",
+                          "/dev/null", "--image", self.img, "--confirm")
+        fake_pipe.close.assert_called_once()
