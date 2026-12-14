@@ -45,3 +45,4 @@ result/
 .DS_Store
 
 .mypy_cache/
+.claude/worktrees/

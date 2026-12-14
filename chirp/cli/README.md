@@ -11,7 +11,7 @@ text instead.
 ## Install and run
 
 ```console
-$ pip install warble
+$ uv tool install git+https://github.com/campbell-r-e/chirp-cli
 $ warble --help
 ```
 
