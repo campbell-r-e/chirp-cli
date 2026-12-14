@@ -20,8 +20,11 @@ JSON, branch on exit codes, and get explicit human sign-off before any write.
 2. **Never run `program --confirm` (or `upload --confirm`) until** you have (a)
    run `channels validate --for <MODEL>` clean, (b) run `program` in dry-run
    and shown the user the diff, and (c) received explicit approval to write.
-3. **Never skip the backup.** Do not pass `--no-backup` unless the user
-   explicitly insists.
+3. **Never skip the backup, and never reuse a backup filename.** Do not pass
+   `--no-backup` unless the user explicitly insists. Every `download` target gets
+   a dated, model-qualified name. `download` and `program` refuse (exit 2) to
+   overwrite an existing file, so a second run cannot silently replace the
+   restore point from the first.
 4. **You supply geography, the CLI validates it.** Turn a place name into
    `--lat/--lon/--state`; the CLI has no geocoder. If unsure of the state or
    coordinates, ask the user.
@@ -53,9 +56,16 @@ Do these in order. Stop and report if any step returns a non-zero exit code.
    string against `warble --json radios list --vendor <prefix>`. Optionally
    `radios detect --radio <family> --port <port>` to pin the exact variant.
 
-2. **Back up first.** `download --radio <MODEL> --port <PORT> -o backup.img`.
+2. **Back up first, to a dated filename.**
+   `download --radio <MODEL> --port <PORT> -o backup-<MODEL>-$(date +%F-%H%M).img`.
    Keep this file — it is the restore point. (`data.memory_bounds` confirms the
    radio answered.)
+
+   **Never write a backup to a fixed name like `backup.img`.** Run the workflow
+   once, program the radio, run it again, and a fixed name overwrites the restore
+   point with the *already-modified* radio state — the only copy of the original
+   is gone, silently, at the exact moment you would need it. `download` does not
+   warn before overwriting. Same rule for `r.img` in the settings workflow.
 
 3. **Query area repeaters.** Translate the place into coordinates + state, then
    `query repeaterbook --state <ST> --lat <LAT> --lon <LON> --dist <KM>
@@ -74,13 +84,17 @@ Do these in order. Stop and report if any step returns a non-zero exit code.
      (`channels erase`/`set`) and re-validate. Do **not** proceed to write.
 
 6. **Dry-run the write and show the diff.**
-   `program backup.img proposed.csv --radio <MODEL> --port <PORT>` (dry-run is
+   `program <BACKUP.img> proposed.csv --radio <MODEL> --port <PORT>` (dry-run is
    the default). Present `data.diff` (added/changed/unchanged) to the user in
    plain language and ask for explicit approval.
 
 7. **Write, only after approval.** Re-run the same command with `--confirm`.
-   The CLI auto-backs-up before writing and reports `data.written` +
-   `data.backup`. Report both to the user.
+   The CLI saves a backup before writing and reports `data.written` +
+   `data.backup`. **That backup is a copy of the input image you passed as
+   `current` (`data.backup_source` is `"input_image"`), not a fresh read of the
+   radio** — the radio is not read during `program --port`. The real restore
+   point is the `download` from step 2, so make sure it was taken right before
+   this write. Report both files to the user.
 
 8. **Verify (optional).** `download` again to a fresh image and `channels list`
    it to confirm the channels landed.

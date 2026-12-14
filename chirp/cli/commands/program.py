@@ -22,10 +22,11 @@ The heart of the safety model:
   channel is incompatible with the destination, the whole run aborts and
   nothing is written.
 - A backup of the destination's current state is taken before the first write
-  (unless ``--no-backup``).
+  (unless ``--no-backup``). On a ``--port`` write that backup is a copy of
+  the ``current`` image you supplied -- the radio is NOT read first.
 """
 
-from chirp import chirp_common, import_logic
+from chirp import chirp_common, errors, import_logic
 from chirp.cli import radio_io
 from chirp.cli.output import (
     CliError, EXIT_USAGE, EXIT_VALIDATION, EXIT_HARDWARE)
@@ -43,10 +44,15 @@ def register(sub):
     p.add_argument("--confirm", action="store_true",
                    help="Required to actually write")
     p.add_argument("--no-backup", action="store_true",
-                   help="Skip the pre-write backup")
-    p.add_argument("--backup", help="Explicit backup file path")
-    p.add_argument("--when", default="now",
-                   help="ISO8601 timestamp for the backup filename")
+                   help="Skip the pre-write backup (a copy of the current "
+                        "image, not a fresh read of the radio)")
+    p.add_argument("--backup",
+                   help="Explicit backup file path. The backup is a copy of "
+                        "the input image, not a fresh read of the radio; an "
+                        "existing file is never overwritten")
+    p.add_argument("--when",
+                   help="Timestamp for the default backup filename "
+                        "(default: current UTC time)")
     p.set_defaults(func=cmd_program, command_path="program")
 
 
@@ -67,14 +73,13 @@ def _open_destination(args):
             raise CliError("--radio is required with --port",
                            code="usage", exit_code=EXIT_USAGE)
         rclass = radio_io.resolve_radio_class(args.radio)
-        dst = radio_io.radio_from_image(args.current)
+        if not issubclass(rclass, chirp_common.CloneModeRadio):
+            raise CliError("%s is not a clone-mode radio; it cannot be "
+                           "written over a serial port" % args.radio,
+                           code="hardware", exit_code=EXIT_HARDWARE)
         # Guard: the base image must be for the model we're about to write, or
         # we'd push a wrong (possibly out-of-band) layout to the radio.
-        if not isinstance(dst, rclass):
-            raise CliError(
-                "current image is %s, not the requested --radio %s" % (
-                    dst.__class__.__name__, args.radio),
-                code="usage", exit_code=EXIT_USAGE)
+        dst = radio_io.require_image_matches(rclass, args.current)
         return dst, True, args.radio
     dst = radio_io.radio_from_image(args.current)
     label = args.radio or getattr(dst, "MODEL", None) or "image"
@@ -83,12 +88,16 @@ def _open_destination(args):
 
 def _diff(dst, plan):
     """Classify each planned memory vs its current value on the destination."""
-    added, changed, unchanged = [], [], []
+    added, changed, unchanged, unreadable = [], [], [], []
     for dmem in plan:
         try:
             cur = dst.get_memory(dmem.number)
-        except Exception:
-            cur = None
+        except (IndexError, errors.InvalidMemoryLocation,
+                errors.InvalidDataError):
+            # The slot cannot be read: say so, rather than claiming the
+            # channel is new.
+            unreadable.append(dmem.number)
+            continue
         if cur is None or cur.empty:
             added.append(dmem.number)
         elif cur.to_csv() != dmem.to_csv():
@@ -96,7 +105,7 @@ def _diff(dst, plan):
         else:
             unchanged.append(dmem.number)
     return {"added": added, "changed": changed, "unchanged": unchanged,
-            "removed": []}
+            "removed": [], "unreadable": unreadable}
 
 
 def cmd_program(args):
@@ -126,32 +135,59 @@ def cmd_program(args):
 
     if args.dry_run or not args.confirm:
         return {"dry_run": True, "would_write": len(plan), "diff": diff,
-                "backup": None,
+                "backup": None, "backup_source": None,
                 "note": "re-run with --confirm to write"}
 
-    # Back up the destination's current state before the first write.
+    # Back up the destination's current state before the first write. This is
+    # a copy of the ``current`` image the caller supplied, NOT a fresh read of
+    # the radio (see _open_destination).
     backup = None
     if not args.no_backup:
-        backup = args.backup or radio_io.backup_name(label, args.when)
+        backup = args.backup or radio_io.backup_name(
+            label, args.when or radio_io.backup_timestamp())
+        radio_io.require_new_file(backup)
         try:
             dst.save_mmap(backup)
         except Exception as e:
             raise CliError("backup failed, aborting before write: %s" % e,
                            code="hardware", exit_code=EXIT_HARDWARE)
 
+    details = [{"backup": backup, "radio": label, "port": args.port}]
     try:
         for dmem in plan:
             dst.set_memory(dmem)
-        if is_hardware and isinstance(dst, chirp_common.CloneModeRadio):
-            # Open the port only now, for the write: a single upload-only
-            # session the radio's clone protocol accepts (see
-            # _open_destination for why we don't sync_in first).
-            dst.set_pipe(radio_io.open_serial(args.port, dst.BAUD_RATE))
-            dst.sync_out()
-        elif not is_hardware:
-            dst.save_mmap(args.current)     # persist edits back to the image
     except Exception as e:
-        raise CliError("write failed: %s" % e,
-                       code="hardware", exit_code=EXIT_HARDWARE)
+        raise CliError("write failed: %s" % e, code="hardware",
+                       exit_code=EXIT_HARDWARE, details=details)
+    if is_hardware:
+        # Open the port only now, for the write: a single upload-only
+        # session the radio's clone protocol accepts (see _open_destination
+        # for why we don't sync_in first).
+        try:
+            pipe = radio_io.open_serial(args.port, dst.BAUD_RATE)
+        except CliError as e:
+            e.details = details
+            raise
+        try:
+            dst.set_pipe(pipe)
+            dst.sync_out()
+        except Exception as e:
+            raise CliError("write failed: %s" % e, code="hardware",
+                           exit_code=EXIT_HARDWARE, details=details)
+        finally:
+            radio_io.close_serial(pipe)
+    else:
+        # Persist edits back to the image, atomically.
+        try:
+            radio_io.save_image_atomic(dst, args.current)
+        except CliError as e:
+            e.details = details
+            raise
 
-    return {"written": len(plan), "backup": backup, "diff": diff}
+    result = {"written": len(plan), "backup": backup, "diff": diff}
+    if backup:
+        result["backup_source"] = "input_image"
+        result["backup_note"] = (
+            "the backup is a copy of the input image, not a fresh read of "
+            "the radio")
+    return result

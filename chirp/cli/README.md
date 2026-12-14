@@ -124,11 +124,16 @@ channel goes through the safety gate first — if any is rejected, nothing is
 written. Without `--confirm` the command is a dry run and reports the diff
 (`added` / `changed` / `unchanged`). With `--confirm` it saves a backup before
 the first write unless `--no-backup` is given; `--backup PATH` sets the
-filename and `--when` stamps it.
+filename. The default name carries the current UTC time (`--when` overrides it
+for reproducible runs), and an existing backup file is never overwritten.
 
 The write uses the supplied image as its base rather than re-reading the radio,
 because clone-mode Baofengs cannot download and upload in the same serial
-session — so download a fresh backup right before programming.
+session — so download a fresh backup right before programming. For the same
+reason the backup `program` saves is a copy of that input image, **not a fresh
+read of the radio** (`backup_source` is `input_image` in the result); the
+`download` you ran first is the real restore point. `download -o` and
+`program` both refuse to overwrite an existing file.
 
 ### `config` — read and edit settings on an image
 

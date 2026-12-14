@@ -18,39 +18,56 @@ non-zero exit and report `error.message` / `error.details` to the user.
 
 > "Program my UV-5R for the Seattle area."
 
+Name the run once, up front, and reuse the variables. Every file this workflow
+writes is stamped with it, so running the workflow twice in one directory cannot
+overwrite anything from the first run.
+
 ```
+# 0. Stamp this run. Do this FIRST — everything below depends on it.
+STAMP=$(date +%F-%H%M)
+BACKUP="backup-MODEL-$STAMP.img"
+
 # 1. Confirm the model exists.
 warble --json radios list --vendor Baofeng
 
 # 2. Back up the radio (restore point).
-warble --json download --radio MODEL --port PORT -o backup.img
+#    NEVER a fixed name like backup.img: run this workflow, program the radio,
+#    run it again, and a fixed name overwrites the restore point with the
+#    already-programmed state. download does not warn before overwriting.
+warble --json download --radio MODEL --port PORT -o "$BACKUP"
 
 # 3. Area repeaters. You provide Seattle's coords + state (WA).
 warble --json query repeaterbook \
     --state Washington --lat 47.606 --lon -122.332 --dist 40 \
-    --bands 2m,70cm -o repeaters.csv
+    --bands 2m,70cm -o "repeaters-$STAMP.csv"
 
 # 4. Add weather + any presets, dedup.
-warble --json channels merge repeaters.csv \
-    --stock "US NOAA Weather Alert" --dedup -o proposed.csv
+warble --json channels merge "repeaters-$STAMP.csv" \
+    --stock "US NOAA Weather Alert" --dedup -o "proposed-$STAMP.csv"
 
 # 5. Validate against the exact model. Exit 3 => fix/drop, re-run. Do NOT skip.
-warble --json channels validate proposed.csv --for MODEL
+warble --json channels validate "proposed-$STAMP.csv" --for MODEL
 
 # 6. Dry-run and SHOW the diff to the user. (dry-run is default)
-warble --json program backup.img proposed.csv --radio MODEL --port PORT
+warble --json program "$BACKUP" "proposed-$STAMP.csv" --radio MODEL --port PORT
 
 # 7. Only after the user approves the diff:
-warble --json program backup.img proposed.csv --radio MODEL --port PORT --confirm
+warble --json program "$BACKUP" "proposed-$STAMP.csv" \
+    --radio MODEL --port PORT --confirm
 
-# 8. Optional verify.
-warble --json download --radio MODEL --port PORT -o after.img
-warble --json channels list after.img
+# 8. Optional verify. Also dated — this is a second image, not a replacement.
+warble --json download --radio MODEL --port PORT -o "after-$STAMP.img"
+warble --json channels list "after-$STAMP.img"
 ```
 
 At step 5, if `errors > 0`: read `error.details`, then either
-`warble --json channels erase proposed.csv --number N` for each offender, or
-`channels set` to correct it, and re-validate until exit 0.
+`warble --json channels erase "proposed-$STAMP.csv" --number N` for each
+offender, or `channels set` to correct it, and re-validate until exit 0.
+
+**If you are running these as separate steps across several turns**, `$STAMP` will
+not survive between shells — read the actual filename back from the earlier
+command's JSON (`data.output`) rather than retyping it or falling back to a bare
+`backup.img`.
 
 ---
 
@@ -133,13 +150,21 @@ rather than attempting it.
 `config` edits settings on an image, so download -> edit -> upload:
 
 ```
-warble --json download --radio MODEL --port PORT -o r.img
-warble --json config list r.img --group basic.        # find the setting/path
-warble --json config get r.img --name beep            # inspect current value
-warble --json config set r.img --name beep --value false   # dry-run: old->new
-warble --json config set r.img --name beep --value false --confirm
-warble --json upload --radio MODEL --port PORT -i r.img --confirm   # push it back
+# Dated name here too — this image is about to be EDITED and pushed back, so a
+# fixed r.img from a previous session is the worst thing to overwrite or reuse.
+IMG="settings-MODEL-$(date +%F-%H%M).img"
+
+warble --json download --radio MODEL --port PORT -o "$IMG"
+warble --json config list "$IMG" --group basic.       # find the setting/path
+warble --json config get "$IMG" --name beep           # inspect current value
+warble --json config set "$IMG" --name beep --value false   # dry-run: old->new
+warble --json config set "$IMG" --name beep --value false --confirm
+warble --json upload --radio MODEL --port PORT -i "$IMG" --confirm  # push it back
 ```
+
+Never `upload` an `.img` you did not download in this same session. A stale image
+pushed back to the radio silently reverts every channel and setting changed since
+it was taken.
 
 `config list` shows each setting's `type`, `value`, and (for lists) the valid
 `options`. Set a value that's out of range / not an option and it fails at
