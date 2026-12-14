@@ -16,10 +16,9 @@
 """Headless application/service layer for warble.
 
 Each module here exposes UI-agnostic *operations* -- plain arguments in, plain
-data (or driver objects) out -- with no argparse, no wx, and no printing. Both
-the ``warble`` CLI calls into this layer, keeping one implementation of the
-risky bits (querying sources,
-merging/validating channels, diffing and writing radios). Errors are raised as
-:class:`chirp.services.errors.ServiceError` subclasses; each frontend maps
-those onto its own contract (CLI exit codes).
+data (or driver objects) out -- with no argparse and no printing. The
+``warble`` CLI calls into this layer, keeping one implementation of the risky
+bits (querying sources, merging/validating channels, diffing and writing
+radios). Errors are raised as :class:`chirp.services.errors.ServiceError`
+subclasses; the CLI maps those onto its exit-code contract.
 """
