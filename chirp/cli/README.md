@@ -128,7 +128,10 @@ channel goes through the safety gate first — if any is rejected, nothing is
 written. Without `--confirm` the command is a dry run and reports the diff
 (`added` / `changed` / `unchanged`). With `--confirm` it saves a backup before
 the first write unless `--no-backup` is given; `--backup PATH` sets the
-filename. The default name carries the current UTC time (`--when` overrides it
+filename. Writing to hardware (`--port`) with `--no-backup` is refused (exit
+2) unless you also pass `--i-understand-no-restore`, because no restore point
+would exist; an offline image write with `--no-backup` needs no extra flag. The
+default name carries the current UTC time (`--when` overrides it
 for reproducible runs), and an existing backup file is never overwritten.
 
 The write uses the supplied image as its base rather than re-reading the radio,

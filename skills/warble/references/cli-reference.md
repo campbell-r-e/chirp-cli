@@ -124,7 +124,7 @@ config to a CSV. `data`: `{ "output", "stock", "count" }`. Unknown → exit 6.
 ## program (safe write path)
 
 **`program CURRENT PROPOSED [--radio MODEL --port PORT] [--dry-run]
-[--confirm] [--no-backup] [--backup PATH] [--when ISO8601]`**
+[--confirm] [--no-backup [--i-understand-no-restore]] [--backup PATH] [--when ISO8601]`**
 
 - `CURRENT` — a radio `.img` (offline dry-run / offline write target).
 - `PROPOSED` — the channel list CSV to program.
@@ -149,7 +149,9 @@ Behavior:
    `CURRENT` image you supplied, **not a fresh read of the radio**. `--backup
    PATH` sets the filename; the default name carries the current UTC time, and
    `--when` overrides it for reproducible runs. An existing backup file is never
-   overwritten (exit 2). Returns `{ "written", "backup", "backup_source":
+   overwritten (exit 2). A hardware write (`--port`) with `--no-backup` is
+   refused at exit 2 (no restore point) unless `--i-understand-no-restore` is
+   also given; offline image writes are unaffected. Returns `{ "written", "backup", "backup_source":
    "input_image", "backup_note", "diff" }`.
 
 Exit 3 = a rejected channel · exit 4 = serial/write failure · exit 6 = unknown
