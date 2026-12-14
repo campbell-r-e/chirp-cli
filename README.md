@@ -164,10 +164,13 @@ How approvals work:
   fresh read of the radio, so download a fresh image right before writing.
   `backup_dir` (optional) must be an existing, writable folder.
 - A raw restore (`upload_image_preview`) or boot-screen upload
-  (`bootscreen_preview`) needs a `backup_image`: run `download` first (it uses
-  its own port session) and pass the file it saved. It must be the same radio
-  model, saved in the last 30 minutes, and not the image being uploaded. It is
-  hashed into the plan, so changing it afterward voids the plan.
+  (`bootscreen_preview`) needs a `backup_image`: run the `download` tool first
+  (it uses its own port session) and pass the file it saved. Only files
+  saved by `download` since the server started count, so a copy of an older
+  image is refused. The file must be unchanged since the download, under 30
+  minutes old, the same radio model, and different in content from the image
+  being uploaded. It is hashed into the plan, so changing it afterward voids
+  the plan.
 - Write results include a one-line `summary` (radio, port, image, channel
   count).
 - If `warble-mcp` was installed without the `[mcp]` extra it prints how to

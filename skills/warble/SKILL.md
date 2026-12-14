@@ -58,7 +58,8 @@ returns a `plan_id`, and the write tool (`program_write`, `upload_image`,
 `bootscreen_upload`) takes only that `plan_id`. Plans are single use, expire
 in about 10 minutes and are refused if an input file changed. Backups are
 always on; a raw restore or boot-screen upload also needs `backup_image`, a
-fresh `download` of the same radio (last 30 minutes). It is not yet live-tested with a real radio.
+fresh file saved by the MCP `download` tool for the same radio (last 30
+minutes). It is not yet live-tested with a real radio.
 
 ## The main workflow: "program my radio for <place>"
 

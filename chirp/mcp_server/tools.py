@@ -93,6 +93,9 @@ class Tools:
 
     def __init__(self, store=None):
         self.store = store or plans.PlanStore()
+        # realpath -> sha256 of every file `download` saved in this process.
+        # Same lifetime as the plan store: a restart forgets them.
+        self._downloads = {}
 
     # ---- read-only -------------------------------------------------
 
@@ -111,8 +114,11 @@ class Tools:
 
         def go():
             _new_output(output_path)
-            return download.cmd_download(_ns(
+            data = download.cmd_download(_ns(
                 radio=radio, port=port, output=output_path))
+            real = os.path.realpath(output_path)
+            self._downloads[real] = plans.file_sha256(real)
+            return data
         return _run("download", go)
 
     def query_repeaterbook(self, state, output_path, country="United States",
@@ -202,10 +208,10 @@ class Tools:
         from chirp.cli.commands import upload
 
         def go():
-            _need_backup_image(backup_image)
+            self._need_download(backup_image)
             before = self.store.snapshot(
                 {"image": image, "backup_image": backup_image})
-            _check_backup_image(radio, image, backup_image)
+            self._check_backup_image(radio, image, backup_image)
             data = upload.cmd_upload(_ns(
                 radio=radio, port=port, image=image, confirm=False))
             data.update(_backup_fields(before))
@@ -218,10 +224,10 @@ class Tools:
         from chirp.cli.commands import bootscreen
 
         def go():
-            _need_backup_image(backup_image)
+            self._need_download(backup_image)
             before = self.store.snapshot(
                 {"image": image, "backup_image": backup_image})
-            _check_backup_image(radio, image, backup_image)
+            self._check_backup_image(radio, image, backup_image)
             data = bootscreen.cmd_upload(_ns(
                 radio=radio, port=port, image=image, confirm=False))
             data.update(_backup_fields(before))
@@ -229,6 +235,47 @@ class Tools:
                 _BOOT, {"radio": radio, "port": port}, before))
             return data
         return _run("bootscreen.preview", go)
+
+    def _need_download(self, backup_image):
+        """The SHA-256 recorded when `download` saved this file, or refuse."""
+        recorded = self._downloads.get(
+            os.path.realpath(backup_image)) if backup_image else None
+        if recorded is None:
+            raise output.CliError(
+                "backup_image must be a file saved by the `download` tool "
+                "in this session (got %r); run `download` for this radio "
+                "first and pass the file it saved" % (backup_image,),
+                code="usage")
+        return recorded
+
+    def _check_backup_image(self, radio, image, backup_image):
+        """A raw write needs a recent download of this radio as its backup.
+
+        The backup must be a file this server's ``download`` saved (so a
+        fresh copy of some old image cannot pass), unchanged since, saved in
+        the last 30 minutes, the same radio model, and different content from
+        the image being written.
+        """
+        rclass = radio_io.resolve_radio_class(radio)
+        real = os.path.realpath(backup_image)
+        recorded = self._need_download(backup_image)
+        if plans.file_sha256(real) != recorded:
+            raise output.CliError(
+                "backup_image %r changed after it was downloaded; run "
+                "`download` again" % backup_image, code="usage")
+        age = time.time() - os.path.getmtime(real)
+        if age > MAX_BACKUP_AGE_SECONDS:
+            raise output.CliError(
+                "backup_image is %d minutes old; run `download` again so "
+                "the backup is from the last 30 minutes" % (age // 60),
+                code="usage")
+        radio_io.require_image_matches(rclass, real)
+        if real == os.path.realpath(image) or (
+                plans.file_sha256(image) == recorded):
+            raise output.CliError(
+                "backup_image has the same contents as the image being "
+                "uploaded, so it is not a backup of what is on the radio; "
+                "run `download` first", code="usage")
 
     def _plan(self, kind, params, before):
         plan_id = self.store.create(kind, params, before)
@@ -335,35 +382,6 @@ def _check_backup_dir(backup_dir, image, radio):
             "the planned backup file %r already exists; wait a second or "
             "choose another backup_dir" % planned, code="usage")
     return bdir
-
-
-def _need_backup_image(backup_image):
-    if not backup_image:
-        raise output.CliError(
-            "backup_image is required: run `download` first and pass the "
-            "file it saved", code="usage")
-
-
-def _check_backup_image(radio, image, backup_image):
-    """A raw write needs a recent download of this radio as its restore point.
-
-    The backup must be a different file from the image being written, load
-    as the same radio model, and have been saved in the last 30 minutes.
-    """
-    rclass = radio_io.resolve_radio_class(radio)
-    radio_io.require_image_matches(rclass, backup_image)
-    if os.path.realpath(backup_image) == os.path.realpath(image) or (
-            os.path.exists(image) and
-            os.path.samefile(backup_image, image)):
-        raise output.CliError(
-            "backup_image must be a different file from the image being "
-            "uploaded", code="usage")
-    age = time.time() - os.path.getmtime(backup_image)
-    if age > MAX_BACKUP_AGE_SECONDS:
-        raise output.CliError(
-            "backup_image is %d minutes old; run `download` again so the "
-            "backup is from the last 30 minutes" % (age // 60),
-            code="usage")
 
 
 def _backup_fields(files):

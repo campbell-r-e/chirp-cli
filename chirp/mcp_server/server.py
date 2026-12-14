@@ -168,19 +168,21 @@ def build_server(tools=None):
 
     @tool(_READ, "Preview restoring a raw .img to a radio (validates the "
                  "image; opens no port). REQUIRES backup_image: first run "
-                 "`download` (its own port session) and pass the file it "
-                 "saved; it must be the same radio model, saved in the last "
-                 "30 minutes, and not the image being uploaded. Returns a "
-                 "plan_id for upload_image.")
+                 "this server's `download` tool (its own port session) and "
+                 "pass the file it saved. Only files saved by `download` in "
+                 "this session count, unchanged, under 30 minutes old, same "
+                 "radio model, with different contents from the image being "
+                 "uploaded. Returns a plan_id for upload_image.")
     def upload_image_preview(radio: str, port: str, image: str,
                              backup_image: str) -> dict:
         return t.upload_image_preview(radio, port, image, backup_image)
 
     @tool(_READ, "Preview a boot-screen upload (validates and scales the "
                  "picture; opens no port). REQUIRES backup_image: first run "
-                 "`download` (its own port session) and pass the file it "
-                 "saved; it must be the same radio model, saved in the last "
-                 "30 minutes. Returns a plan_id for bootscreen_upload.")
+                 "this server's `download` tool (its own port session) and "
+                 "pass the file it saved. Only files saved by `download` in "
+                 "this session count, unchanged, under 30 minutes old, same "
+                 "radio model. Returns a plan_id for bootscreen_upload.")
     def bootscreen_preview(radio: str, port: str, image: str,
                            backup_image: str) -> dict:
         return t.bootscreen_preview(radio, port, image, backup_image)

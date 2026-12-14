@@ -53,6 +53,7 @@ class McpBase(base.BaseTest):
 
     def setUp(self):
         super().setUp()
+        tools._ensure_ready()       # load the drivers, as the server does
         self.tempdir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tempdir, True)
         self.addCleanup(mock.patch.stopall)
@@ -68,16 +69,37 @@ class McpBase(base.BaseTest):
         self.sync_out = mock.patch.object(rclass, 'sync_out').start()
 
         def fake_sync_in(radio):
+            # The radio's "current state": differs from the file on disk
+            # (cur.img) by one channel, as a real download would.
             radio.load_mmap(IMG)
+            self.edit_channel(radio)
         self.sync_in = mock.patch.object(
             rclass, 'sync_in', fake_sync_in).start()
+        mock.patch.object(directory.get_radio(BOOT_MODEL), 'sync_in',
+                          lambda radio: radio.load_mmap(IMG_5RM)).start()
         self.img = self.path('cur.img')
         shutil.copy(IMG, self.img)
-        # a fresh `download` of each radio, the restore point for raw writes
+        # What the radio really holds, fetched with the `download` tool: the
+        # restore point for raw writes.
         self.dl = self.path('dl.img')
-        shutil.copy(IMG, self.dl)
+        self.ok(self.tools.download(MODEL, "loop://", self.dl))
         self.dl_5rm = self.path('dl5rm.img')
-        shutil.copy(IMG_5RM, self.dl_5rm)
+        self.ok(self.tools.download(BOOT_MODEL, "loop://", self.dl_5rm))
+        self.open_serial.reset_mock()
+
+    @staticmethod
+    def edit_channel(radio, freq=147000000):
+        mem = radio.get_memory(5)
+        mem.empty = False
+        mem.freq = freq
+        mem.name = "EDIT"
+        radio.set_memory(mem)
+
+    def edit_file(self, path, freq=148000000):
+        """Change a file's contents but keep it a valid image."""
+        radio = directory.get_radio_by_image(path)
+        self.edit_channel(radio, freq)
+        radio.save_mmap(path)
 
     def path(self, name):
         return os.path.join(self.tempdir, name)
@@ -419,8 +441,7 @@ class TestRestoreBackupRequired(McpBase):
     def test_missing_backup_refused(self):
         self.assert_refused(self.previews(None))
         self.assert_refused(self.previews(""))
-        self.assert_refused(self.previews(self.path("nope.img")),
-                            "not_found")
+        self.assert_refused(self.previews(self.path("nope.img")))
 
     def test_stale_backup_refused(self):
         old = time.time() - 31 * 60
@@ -437,6 +458,47 @@ class TestRestoreBackupRequired(McpBase):
 
     def test_mismatched_backup_refused(self):
         self.assert_refused(self.previews(self.dl_5rm))
+
+    def test_fresh_copy_of_a_non_downloaded_image_refused(self):
+        copy = self.path("copy.img")
+        shutil.copy(IMG, copy)      # new mtime, valid image, never downloaded
+        results = self.previews(copy)
+        self.assertIn("download", results[0]["error"]["message"])
+        self.assert_refused(results)
+
+    def test_backup_from_another_session_refused(self):
+        self.tools = tools.Tools(plans.PlanStore(clock=self.clock))
+        self.assert_refused(self.previews(self.dl))
+
+    def test_downloaded_file_edited_afterward_refused(self):
+        self.edit_file(self.dl)     # still a valid image, hash differs
+        results = self.previews(self.dl)
+        self.assertIn("changed after", results[0]["error"]["message"])
+        self.assert_refused(results)
+
+    def test_byte_identical_copy_of_upload_image_refused(self):
+        same = self.path("same.img")
+        rclass = directory.get_radio(MODEL)
+        with mock.patch.object(rclass, 'sync_in',
+                               lambda radio: radio.load_mmap(IMG)):
+            self.ok(self.tools.download(MODEL, "loop://", same))
+        self.open_serial.reset_mock()
+        upload = self.path("upload.img")
+        shutil.copy(same, upload)
+        results = [self.tools.upload_image_preview(MODEL, "loop://",
+                                                   upload, same)]
+        self.assertIn("same contents", results[0]["error"]["message"])
+        self.assert_refused(results)
+
+    def test_failed_download_is_not_recorded(self):
+        out = self.path("fail.img")
+        rclass = directory.get_radio(MODEL)
+        with mock.patch.object(rclass, 'sync_in',
+                               side_effect=RuntimeError("boom")):
+            self.err(self.tools.download(MODEL, "loop://", out), "hardware")
+        self.assertIsNone(self.tools._downloads.get(out))
+        self.open_serial.reset_mock()
+        self.assert_refused(self.previews(out))
 
     def test_garbage_backup_refused(self):
         bad = self.path("bad.img")
