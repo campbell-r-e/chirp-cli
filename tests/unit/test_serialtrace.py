@@ -17,8 +17,6 @@ class TestSerialTrace(unittest.TestCase):
 
     @mock.patch('os.remove')
     def test_purge_trace_files(self, mock_remove):
-        from chirp import serialtrace
-
         for i in range(15):
             serialtrace.TRACEFILES.append('test_trace_%i.txt' % i)
         files = serialtrace.TRACEFILES[:]

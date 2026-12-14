@@ -23,7 +23,7 @@ from chirp import bitwise, errors, util
 from chirp.settings import RadioSettingGroup, RadioSetting, \
     RadioSettingValueBoolean, RadioSettingValueList, \
     RadioSettingValueString, RadioSettingValueInteger, \
-    RadioSettingValueFloat, RadioSettings
+    RadioSettingValueFloat, RadioSettings, RadioSettingSubGroup
 from chirp.drivers import kenwood_live
 
 LOG = logging.getLogger(__name__)
@@ -78,28 +78,70 @@ def _command(ser, cmd, rsplen, w8t=0.01):
     return result
 
 
-def _connect_radio(radio):
+def _text_command(ser, cmd):
+    """Send a text command line and read one line in response"""
+    # Prefix with a \r in case there was junk on the line before us,
+    # like due to a baud rate change
+    ser.write(b'\r' + cmd.encode() + b'\r')
+    buf = b''
+    saw_error = False
+    while not buf.endswith(b'\r') and len(buf) < 256:
+        char = ser.read(1)
+        if not char:
+            # Timeout before we got to the end of a line.
+            # If we previously saw and ignored an error,
+            # proxy that now instead of indicating no
+            # valid response.
+            if saw_error:
+                return '?'
+            raise errors.RadioError('Timeout reading command response')
+        buf += char
+        if b'?\r' in buf:
+            # we will get a ?\r from the radio in response to the
+            # initial flushing \r (possibly with junk before it),
+            # so when we see that, split it out and keep going.
+            # If we never get anything else we will proxy the ?
+            # because we set saw_error=True here to distinguish
+            # between zero respoonse and the actual timeout after
+            # this.
+            saw_error = True
+            _, buf = buf.split(b'\r')
+    return buf.strip().decode('ascii', errors='replace')
+
+
+def _ident(ser):
+    # Try the default baud rate, followed by the most likely
+    # alternative (the highest speed), followed by the other
+    # potential rates.
+    for baud in (9600, 57600, 19200, 38400):
+        ser.reset_input_buffer()
+        LOG.debug('Trying %i baud', baud)
+        ser.log('Switching to baud %i' % baud)
+        ser.baudrate = baud
+        try:
+            return _text_command(ser, 'ID')
+        except errors.RadioError:
+            pass
+    raise errors.RadioNoResponse('No response from radio')
+
+
+def _connect_radio(radio, pre_ident):
     """Determine baud rate and verify radio on-line"""
-    status = chirp_common.Status()
-    status.msg = 'Probing baud rate of radio'
-    _update_status(radio, status)
-    xid = "D710" + radio.SHORT
-    resp = kenwood_live.KenwoodLiveRadio(None).get_id(radio.pipe)
-    # If we are running at 9600 baud (the default), then the default
-    # timeout of 250ms is too short for some clone-mode responses. 1s should
-    # always be enough.
+    if not pre_ident:
+        # On upload, no detection happens so ident the radio here.
+        status = chirp_common.Status()
+        status.msg = 'Probing baud rate of radio'
+        _update_status(radio, status)
+        ident = _ident(radio.pipe)
+        xid = "ID TM-D710" + radio.SHORT
+        if not ident.startswith('ID '):
+            LOG.warning('Unexpected response format: %r', ident)
+            raise errors.RadioError('Unexpected response from radio')
+        if ident != xid:
+            raise errors.RadioError(
+                'Incorrect model ID (got %s, expected %s)' % (
+                    ident, xid))
     radio.pipe.timeout = 1
-    LOG.debug("Got [%s] at %i Baud." % (resp, radio.pipe.baudrate))
-    resp = resp[3:]     # Strip "ID " prefix
-    if len(resp) > 2:   # Got something from "ID"
-        if resp == xid:     # Good comms
-            return
-        else:
-            stx = "Radio responded as %s, not %s." % (resp, xid)
-            raise errors.RadioError(stx)
-    if resp:
-        raise errors.RadioError("Unexpected response from radio")
-    raise errors.RadioNoResponse()
 
 
 def _update_status(self, status, step=1):
@@ -121,10 +163,11 @@ def _val_list(setting, opts, obj, atrb, fix=0, ndx=-1):
         setattr(obj, atrb, value)
 
 
+@directory.register
 class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
     """ Base class for TMD-710 """
     VENDOR = "Kenwood"
-    MODEL = "TM-x710"
+    MODEL = "TM-D710"
     SHORT = "X"       # Short model ID code
 
     _upper = 999         # Number of normal chans
@@ -191,10 +234,24 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
             "back of the 'TX/RX' unit. NOT the Com Port on the head.\n")
         return rp
 
+    @classmethod
+    def detect_from_serial(cls, pipe):
+        ident = _ident(pipe)
+        pipe.timeout = 1
+        for rclass in cls.detected_models():
+            xid = "ID TM-D710" + rclass.SHORT
+            if ident == xid:
+                return rclass
+        if ident:
+            LOG.error('Radio responded as %s', ident)
+            raise errors.RadioError('Unsupported model %s' % ident)
+        else:
+            raise errors.RadioNoResponse('Unable to detect model')
+
     def sync_in(self):
         """Download from radio"""
         try:
-            _connect_radio(self)
+            _connect_radio(self, True)
             data = bytes(self._read_mem())
         except errors.RadioError:
             # Pass through any real errors we raise
@@ -217,7 +274,7 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
     def sync_out(self):
         """Upload to radio"""
         try:
-            _connect_radio(self)
+            _connect_radio(self, False)
             self._write_mem()
         except errors.RadioError:
             raise
@@ -646,45 +703,48 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
         rset.set_apply_callback(_val_list, opts, _pmg[0], "extspkr")
         aud.append(rset)
 
+        vgs = RadioSettingSubGroup("vgs", "VGS Plugin")
+        aud.append(vgs)
+
         rx = RadioSettingValueBoolean(bool(_pmg[0].pbkrpt))
-        sx = "VGS Plugin: Playback repeat"
+        sx = "Playback repeat"
         rset = RadioSetting("pmg/0.pbkrpt", sx, rx)
-        aud.append(rset)
+        vgs.append(rset)
 
         rx = RadioSettingValueInteger(0, 60, _pmg[0].pbkint)
-        sx = "     Playback repeat interval (0 - 60 secs)"
+        sx = "Playback repeat interval (0 - 60 secs)"
         rset = RadioSetting("pmg/0.pbkint", sx, rx)
-        aud.append(rset)
+        vgs.append(rset)
 
         rx = RadioSettingValueBoolean(bool(_pmg[0].cntrec))
-        sx = "     Continuous recording"
+        sx = "Continuous recording"
         rset = RadioSetting("pmg/0.cntrec", sx, rx)
-        aud.append(rset)
+        vgs.append(rset)
 
         opts = ["Off", "Auto", "Manual"]
         rx = RadioSettingValueList(opts, current_index=_pmg[0].ance)
-        sx = "     Announce mode"
+        sx = "Announce mode"
         rset = RadioSetting("pmg/0.ance", sx, rx)
         rset.set_apply_callback(_val_list, opts, _pmg[0], "ance")
-        aud.append(rset)
+        vgs.append(rset)
 
         opts = ["English", "Japanese"]
         rx = RadioSettingValueList(opts, current_index=_pmg[0].lang)
-        sx = "     Announce language"
+        sx = "Announce language"
         rset = RadioSetting("pmg/0.lang", sx, rx)
         rset.set_apply_callback(_val_list, opts, _pmg[0], "lang")
-        aud.append(rset)
+        vgs.append(rset)
 
         rx = RadioSettingValueInteger(1, 7, _pmg[0].vcvol + 1)
-        sx = "     Voice volume (1 - 7)"
+        sx = "Voice volume (1 - 7)"
         rset = RadioSetting("pmg/0.vcvol", sx, rx)
         rset.set_apply_callback(_adjraw, _pmg[0], "vcvol", -1)
-        aud.append(rset)
+        vgs.append(rset)
 
         rx = RadioSettingValueInteger(0, 4, _pmg[0].vcspd)
-        sx = "     Voice speed (0 - 4)"
+        sx = "Voice speed (0 - 4)"
         rset = RadioSetting("pmg/0.vcspd", sx, rx)
-        aud.append(rset)
+        vgs.append(rset)
 
         # ===== AUX GROUP =====
         opts = ["9600", "19200", "38400", "57600"]
@@ -736,24 +796,27 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
         rset.set_apply_callback(_val_list, opts, _pmg[0], "apo")
         aux.append(rset)
 
+        scan = RadioSettingSubGroup("scan", "Scan")
+        aux.append(scan)
+
         opts = ["Time Operate (TO)", "Carrier Operate (CO)", "Seek"]
         rx = RadioSettingValueList(opts, current_index=_pmg[0].scnrsm)
-        sx = "Scan resume mode"
+        sx = "Resume mode"
         rset = RadioSetting("pmg/0.scnrsm", sx, rx)
         rset.set_apply_callback(_val_list, opts, _pmg[0], "scnrsm")
-        aux.append(rset)
+        scan.append(rset)
 
         rx = RadioSettingValueInteger(1, 10, _pmg[0].scntot + 1)
-        sx = "   Scan TO delay (Secs)"
+        sx = "TO delay (Secs)"
         rset = RadioSetting("pmg/0.scntot", sx, rx)
         rset.set_apply_callback(_adjraw, _pmg[0], "scntot", -1)
-        aux.append(rset)
+        scan.append(rset)
 
         rx = RadioSettingValueInteger(1, 10, _pmg[0].scncot + 1)
-        sx = "   Scan CO delay (Secs)"
+        sx = "CO delay (Secs)"
         rset = RadioSetting("pmg/0.scncot", sx, rx)
         rset.set_apply_callback(_adjraw, _pmg[0], "scncot", -1)
-        aux.append(rset)
+        scan.append(rset)
 
         opts = ["Mode 1: 1ch", "Mode 2: 61ch", "Mode 3: 91ch",
                 "Mode 4: 181ch"]
@@ -884,19 +947,22 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
         dtmf.append(rset)
 
         for mx in range(0, 10):
+            contact = RadioSettingSubGroup("dtmf%i" % mx, "DTMF %i" % mx)
+            dtmf.append(contact)
+
             csx = _char_to_str(_dtmn[mx].id).strip()
             rx = RadioSettingValueString(0, 8, csx)
-            sx = "DTMF %i Name (8 chars)" % mx
+            sx = "Name (8 chars)"
             rset = RadioSetting("dtmn.id/%d" % mx, sx, rx)
             rset.set_apply_callback(_pad_str, 8, chr(255), _dtmn, "id", mx)
-            dtmf.append(rset)
+            contact.append(rset)
 
             csx = _char_to_str(_dtmc[mx].code).strip()
             rx = RadioSettingValueString(0, 16, csx)
-            sx = "    Code %i (16 chars)" % mx
+            sx = "Code (16 chars)"
             rset = RadioSetting("dtmc.code/%d" % mx, sx, rx)
             rset.set_apply_callback(_pad_str, 16, chr(255), _dtmc, "code", mx)
-            dtmf.append(rset)
+            contact.append(rset)
 
         # ===== MEMORY GROUP =====
         opts = ["All Bands", "Current Band"]
@@ -960,24 +1026,27 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
 
         # ===== Prog VFO Group =============
         for mx in range(0, 10):
+            vfo = RadioSettingSubGroup("vfo%i" % mx, "VFO-%i" % mx)
+            pvfo.append(vfo)
+
             # Raw freq is 0.1 MHz resolution
             vfx = int(_pmg[0].progvfo[mx].blow) / mhz1
             if vfx == 0:
                 vfx = 118
             rx = RadioSettingValueFloat(118.0, 1299.9, vfx, 0.005, 3)
-            sx = "VFO-%i Low Limit (MHz)" % mx
+            sx = "Low Limit (MHz)"
             rset = RadioSetting("pmg/0.progvfo/%d.blow" % mx, sx, rx)
             rset.set_apply_callback(_mhz_val, _pmg, "progvfo.blow", 0, mx)
-            pvfo.append(rset)
+            vfo.append(rset)
 
             vfx = int(_pmg[0].progvfo[mx].bhigh) / mhz1
             if vfx == 0:
                 vfx = 118
             rx = RadioSettingValueFloat(118.0, 1300.0, vfx, 0.005, 3)
-            sx = "   VFO-%i High Limit (MHz)" % mx
+            sx = "High Limit (MHz)"
             rset = RadioSetting("pmg/0.progvfo/%d.bhigh" % mx, sx, rx)
             rset.set_apply_callback(_mhz_val, _pmg, "progvfo.bhigh", 0, mx)
-            pvfo.append(rset)
+            vfo.append(rset)
 
         # ===== PFK GROUP =====
         opts = ["WX CH", "FRQ.BAND", "CTRL", "MONITOR", "VGS", "VOICE",
@@ -1078,7 +1147,7 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
 
         # ===== Sky command Group =============
         rx = RadioSettingValueString(0, 10, _char_to_str(_skyc.cmdr))
-        sx = "Commandr call sign"
+        sx = "Commander call sign"
         rset = RadioSetting("skycmd.cmdr", sx, rx)
         rset.set_apply_callback(_pad_str, 10, chr(0), _skyc, "cmdr")
         skyk.append(rset)
@@ -1104,104 +1173,107 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
         _pmn = self._memobj.pm_name
         for ix in range(1, 6):
             nx = ix - 1          # Names are [0-4]
+            pmg = RadioSettingSubGroup("pm%i" % ix, "PM Group %i" % ix)
+            pmm.append(pmg)
+
             rx = RadioSettingValueString(0, 16, _char_to_str(_pmn[nx].pmname))
             sx = "PM Group %i Name" % ix
             rset = RadioSetting("pm_name/%i.pmname" % nx, sx, rx)
             rset.set_apply_callback(_pad_str, 16, chr(0xff), _pmn,
                                     "pmname", nx)
-            pmm.append(rset)
+            pmg.append(rset)
 
             rx = RadioSettingValueString(0, 8, _char_to_str(_pmg[ix].pwron))
-            sx = "-   Power-On Message"
+            sx = "Power-On Message"
             rset = RadioSetting("pmg/%i.pwron" % ix, sx, rx)
             rset.set_apply_callback(_pad_str, 8, chr(0xff), _pmg, "pwron", ix)
-            pmm.append(rset)
+            pmg.append(rset)
 
             opts = ["VFO", "Mem Recall"]
             rx = RadioSettingValueList(opts, current_index=_pmg[ix].a_mr)
-            sx = "-   A: Left Side VFO/MR"
+            sx = "A: Left Side VFO/MR"
             rset = RadioSetting("pmg/%i.a_mr" % ix, sx, rx)
             rset.set_apply_callback(_val_list, opts, _pmg[ix], "a_mr")
-            pmm.append(rset)
+            pmg.append(rset)
 
             rx = RadioSettingValueInteger(0, 999, _pmg[ix].a_chn)
-            sx = "-   A: Left Side MR Channel"
+            sx = "A: Left Side MR Channel"
             rset = RadioSetting("pmg/%i.a_chn" % ix, sx, rx)
-            pmm.append(rset)
+            pmg.append(rset)
 
             rx = RadioSettingValueList(opts, current_index=_pmg[ix].b_mr)
-            sx = "-   B: Right Side VFO/MR"
+            sx = "B: Right Side VFO/MR"
             rset = RadioSetting("pmg/%i.b_mr" % ix, sx, rx)
             rset.set_apply_callback(_val_list, opts, _pmg[ix], "b_mr")
-            pmm.append(rset)
+            pmg.append(rset)
 
             rx = RadioSettingValueInteger(0, 999, _pmg[ix].b_chn)
-            sx = "-   B: Right Side MR Channel"
+            sx = "B: Right Side MR Channel"
             rset = RadioSetting("pmg/%i.b_chn" % ix, sx, rx)
-            pmm.append(rset)
+            pmg.append(rset)
 
             rx = RadioSettingValueInteger(0, 8, _pmg[ix].bright)
-            sx = "-   Brightness level"
+            sx = "Brightness level"
             rset = RadioSetting("pmg/%i.bright" % ix, sx, rx)
-            pmm.append(rset)
+            pmg.append(rset)
 
             opts = ["Amber", "Green"]
             rx = RadioSettingValueList(opts, current_index=_pmg[ix].bkltclr)
-            sx = "-   Backlight color"
+            sx = "Backlight color"
             rset = RadioSetting("pmg/%i.bkltclr" % ix, sx, rx)
             rset.set_apply_callback(_val_list, opts, _pmg[ix], "bkltclr")
-            pmm.append(rset)
+            pmg.append(rset)
 
             val = _pmg[ix].bkltcont + 1
             rx = RadioSettingValueInteger(1, 16, val)
-            sx = "-   Contrast level"
+            sx = "Contrast level"
             rset = RadioSetting("pmg/%i.bkltcont" % ix, sx, rx)
             rset.set_apply_callback(_adjraw, _pmg[ix], "bkltcont", -1)
-            pmm.append(rset)
+            pmg.append(rset)
 
             opts = ["Positive", "Negative"]
             rx = RadioSettingValueList(opts, current_index=_pmg[ix].dsprev)
-            sx = "-   Color mode"
+            sx = "Color mode"
             rset = RadioSetting("pmg/%i.dsprev" % ix, sx, rx)
             rset.set_apply_callback(_val_list, opts, _pmg[ix], "dsprev")
-            pmm.append(rset)
+            pmg.append(rset)
 
             rx = RadioSettingValueBoolean(bool(_pmg[ix].beepon))
-            sx = "-   Beep On"
+            sx = "Beep On"
             rset = RadioSetting("pmg/%i.beepon" % ix, sx, rx)
-            pmm.append(rset)
+            pmg.append(rset)
 
             val = _pmg[ix].beepvol + 1     # 1-7 downloads as 0-6
             rx = RadioSettingValueInteger(1, 7, val)
-            sx = "-   Beep volume (1 - 7)"
+            sx = "Beep volume (1 - 7)"
             rset = RadioSetting("pmg/%i.beepvol" % ix, sx, rx)
             rset.set_apply_callback(_adjraw, _pmg[ix], "beepvol", -1)
-            pmm.append(rset)
+            pmg.append(rset)
 
             rx = RadioSettingValueBoolean(bool(_pmg[ix].autopm))
-            sx = "-   Auto PM Store"
+            sx = "Auto PM Store"
             rset = RadioSetting("pmg/%i.autopm" % ix, sx, rx)
-            pmm.append(rset)
+            pmg.append(rset)
 
             opts = ["A: Left", "B: Right"]
             rx = RadioSettingValueList(opts, current_index=_pmg[ix].txband)
-            sx = "-   X Side (PTT)"
+            sx = "X Side (PTT)"
             rset = RadioSetting("pmg/%i.txband" % ix, sx, rx)
             rset.set_apply_callback(_val_list, opts, _pmg[ix], "txband")
-            pmm.append(rset)
+            pmg.append(rset)
 
             opts = ["High (50W)", "Medium (10W)", "Low (5W)"]
             rx = RadioSettingValueList(opts, current_index=_pmg[ix].a_pwr)
-            sx = "-   A-Band transmit power"
+            sx = "A-Band transmit power"
             rset = RadioSetting("pmg/%i.a_pwr" % ix, sx, rx)
             rset.set_apply_callback(_val_list, opts, _pmg[ix], "a_pwr")
-            pmm.append(rset)
+            pmg.append(rset)
 
             rx = RadioSettingValueList(opts, current_index=_pmg[ix].b_pwr)
-            sx = "-   B-Band transmit power"
+            sx = "B-Band transmit power"
             rset = RadioSetting("pmg/%i.b_pwr" % ix, sx, rx)
             rset.set_apply_callback(_val_list, opts, _pmg[ix], "b_pwr")
-            pmm.append(rset)
+            pmg.append(rset)
 
         return group       # END get_settings()
 
@@ -1249,6 +1321,7 @@ class KenwoodTMx710Radio(chirp_common.CloneModeRadio):
         return False
 
 
+@directory.detected_by(KenwoodTMx710Radio)
 @directory.register
 class KenwoodTMD710Radio(KenwoodTMx710Radio):
     """ Kenwood TM-D710 VHF/UHF/APRS Radio model. """
@@ -1552,7 +1625,8 @@ class KenwoodTMD710Radio(KenwoodTMx710Radio):
 
         cmc = b"0M PROGRAM" + TERM
         resp0 = _command(radio.pipe, cmc, 3, W8S)
-        junk = radio.pipe.read(16)       # flushit
+        if resp0 != b'0M' + TERM:
+            raise errors.RadioError('Unexpected response to program mode')
         for bkx in range(0, 0x09c):
             if bkx != 0x07f:            # Skip block 7f !!??
                 cmc = struct.pack('>cHB', b'R', bkx << 8, 0)
@@ -1597,6 +1671,8 @@ class KenwoodTMD710Radio(KenwoodTMx710Radio):
 
         imgadr = 0
         resp0 = _command(radio.pipe, b"0M PROGRAM" + TERM, 3, W8S)
+        if resp0 != b'0M' + TERM:
+            raise errors.RadioError('Unexpected response to program mode')
         # Read block 0 magic header thingy, save it
         cmc = b"R" + bytes([0, 0, 4])
         resp0 = _command(radio.pipe, cmc, 8, W8S)
@@ -1660,6 +1736,7 @@ class KenwoodTMD710Radio(KenwoodTMx710Radio):
             raise errors.RadioError(sx)
 
 
+@directory.detected_by(KenwoodTMx710Radio)
 @directory.register
 class KenwoodTMD710GRadio(KenwoodTMx710Radio):
     """ Kenwood TM-D710G VHF/UHF/GPS/APRS Radio model. """
@@ -1978,14 +2055,17 @@ class KenwoodTMD710GRadio(KenwoodTMx710Radio):
 
         data = b""
 
-        resp0 = radio.pipe.read(16)     # flush
         cmc = b"0M PROGRAM" + TERM
         resp0 = _command(radio.pipe, cmc, 3, W8S)
-        if resp0[:1] == "?":        # try once more
-            resp0 = _command(radio.pipe, cmc, 3, W8S)
-        radio.pipe.baudrate = 57600     # PROG mode is always 57.6
-        LOG.debug("Switching to 57600 baud download.")
+        if resp0 != b'0M' + TERM:
+            raise errors.RadioError('Unexpected response to program mode')
+        if radio.pipe.baudrate != 57600:
+            # The G always uses 57600 for PROGRAM mode
+            radio.pipe.baudrate = 57600
+            LOG.debug("Switching to 57600 baud download.")
         junk = radio.pipe.read(1)       # trailing byte
+        # Short delay for the radio to switch baud and be ready
+        time.sleep(0.250)
         for blkn in range(0, radio._num_blocks):
             for bkx in range(0, radio._num_packets[blkn]):
                 addr = (radio._block_addr[blkn] << 8) | (bkx << 8)
@@ -2024,9 +2104,15 @@ class KenwoodTMD710GRadio(KenwoodTMx710Radio):
 
         imgadr = 0
         resp0 = _command(radio.pipe, b"0M PROGRAM" + TERM, 3, W8S)
-        radio.pipe.baudrate = 57600
-        LOG.debug("Switching to 57600 baud upload.")
+        if resp0 != b'0M' + TERM:
+            raise errors.RadioError('Unexpected response to program mode')
+        if radio.pipe.baudrate != 57600:
+            # The G always uses 57600 for PROGRAM mode
+            radio.pipe.baudrate = 57600
+            LOG.debug("Switching to 57600 baud upload.")
         junk = radio.pipe.read(1)
+        # Short delay for the radio to switch baud and be ready
+        time.sleep(0.250)
         # Read block 0 magic header thingy, save it
         addr = radio._block_addr[0] << 8
         resp0 = _command(radio.pipe,

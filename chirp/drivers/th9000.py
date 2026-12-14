@@ -447,29 +447,34 @@ def _read(radio, length):
     return data
 
 
-def _ident(radio):
+def _enter_program(radio):
+    """Return the interrogate that got QX+ACK.
+
+    PROGRA: is the TH-9000D Plus command. PROGRAM is the original.
+    Plus must be tried first: a rejected PROGRAM still enters program mode.
+    """
     radio.pipe.timeout = 1
-    exito = False
-    for i in range(0, 5):
-        _echo_write(radio, b"PROGRAM")
-        response = radio.pipe.read(3)
+    response = b""
+    for cmd in (b"PROGRA:", b"PROGRAM"):
+        for i in range(0, 5):
+            _echo_write(radio, cmd)
+            response = radio.pipe.read(3)
+            LOG.debug("%s reply: %s" % (cmd, util.hexprint(response)))
+            if response == b"QX\x06":
+                return cmd
+    if not response:
+        raise errors.RadioNoResponse()
+    msg = "The radio did not accept program mode after five tries.\n"
+    msg += "Check you interface cable and power cycle your radio."
+    raise errors.RadioError(msg)
 
-        if response == b"QX\06":
-            exito = True
-            break
 
-    # check if we had EXITO
-    if exito is False:
-        if not response:
-            raise errors.RadioNoResponse()
-        msg = "The radio did not accept program mode after five tries.\n"
-        msg += "Check you interface cable and power cycle your radio."
-        raise errors.RadioError(msg)
-
+def _confirm_ident(radio):
     _echo_write(radio, b"\x02")
     response = radio.pipe.read(16)
     LOG.debug(util.hexprint(response))
-    if response[1:8] != b"TH-9000":
+    # Original ident is TH-9000. Plus ident is ITH-9000.
+    if b"TH-9000" not in response:
         LOG.error("Looking  for:\n%s" % util.hexprint("TH-9000"))
         LOG.error("Response was:\n%s" % util.hexprint(response))
         raise errors.RadioError("Unsupported model")
@@ -482,7 +487,6 @@ def _send(radio, cmd, addr, length, data=None):
         frame += bytes([checksum.checksum_8bit(frame[1:])])
         frame += b"\x06"
     _echo_write(radio, frame)
-    LOG.debug("Sent:\n%s" % util.hexprint(frame))
     if data:
         result = radio.pipe.read(1)
         if result != b"\x06":
@@ -491,7 +495,6 @@ def _send(radio, cmd, addr, length, data=None):
                 "Radio did not accept block at %04x" % addr)
         return
     result = _read(radio, length + 6)
-    LOG.debug("Got:\n%s" % util.hexprint(result))
     header = result[:4]
     data = result[4:-2]
     ack = result[-1:]
@@ -522,9 +525,11 @@ def _finish(radio):
         raise errors.RadioError("Radio did not finish cleanly")
 
 
-def do_download(radio):
-
-    _ident(radio)
+def do_download(radio, ident=True):
+    # Detection already entered program mode before sync_in().
+    if ident:
+        _enter_program(radio)
+    _confirm_ident(radio)
 
     _memobj = None
     data = b""
@@ -546,7 +551,8 @@ def do_download(radio):
 
 def do_upload(radio):
 
-    _ident(radio)
+    _enter_program(radio)
+    _confirm_ident(radio)
 
     for start, end in radio._ranges:
         for addr in range(start, end, 0x10):
@@ -606,9 +612,21 @@ class Th9000Radio(chirp_common.CloneModeRadio,
         rf.valid_tuning_steps = TUNING_STEPS
         return rf
 
+    _plus_class = None
+
+    @classmethod
+    def detect_from_serial(cls, pipe):
+        """Interrogate before sync_in(). Plus answers PROGRA:, not PROGRAM."""
+        radio = cls(pipe)
+        cmd = _enter_program(radio)
+        if cmd == b"PROGRA:" and cls._plus_class:
+            return cls._plus_class
+        return cls
+
     # Do a download of the radio from the serial port
     def sync_in(self):
-        self._mmap = do_download(self)
+        # detect_from_serial() already entered program mode on this pipe.
+        self._mmap = do_download(self, ident=False)
         self.process_mmap()
 
     # Do an upload of the radio to the serial port
@@ -1079,6 +1097,47 @@ class Th9000440Radio(Th9000220Radio):
     @classmethod
     def match_model(cls, filedata, filename):
         return match_orig_model(cls, filedata, filename)
+
+
+@directory.detected_by(Th9000220Radio)
+@directory.register
+class Th9000220PlusRadio(Th9000220Radio):
+    """TYT TH-9000D Plus 220"""
+    MODEL = "TH9000_220"
+    VARIANT = "Plus"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        return False
+
+
+@directory.detected_by(Th9000144Radio)
+@directory.register
+class Th9000144PlusRadio(Th9000144Radio):
+    """TYT TH-9000D Plus 144"""
+    MODEL = "TH9000_144"
+    VARIANT = "Plus"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        return False
+
+
+@directory.detected_by(Th9000440Radio)
+@directory.register
+class Th9000440PlusRadio(Th9000440Radio):
+    """TYT TH-9000D Plus 440"""
+    MODEL = "TH9000_440"
+    VARIANT = "Plus"
+
+    @classmethod
+    def match_model(cls, filedata, filename):
+        return False
+
+
+Th9000220Radio._plus_class = Th9000220PlusRadio
+Th9000144Radio._plus_class = Th9000144PlusRadio
+Th9000440Radio._plus_class = Th9000440PlusRadio
 
 
 @directory.register

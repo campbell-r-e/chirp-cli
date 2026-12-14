@@ -27,7 +27,31 @@ from chirp.settings import RadioSetting, RadioSettingGroup, \
 LOG = logging.getLogger(__name__)
 
 
-class KenwoodD7Position(RadioSettingGroup):
+class D7Group(RadioSettingGroup):
+    """A RadioSettingGroup that can be deepcopied with a radio reference.
+
+    This file uses a probably not very good pattern of maintaining a reference
+    to the radio, which has a reference to the open serial port. Since the
+    UI needs to deepcopy these, it will fail when it hits this (not sure how
+    this ever worked). This should probably be changed, but this shim at least
+    avoids the problem for now.
+    """
+
+    def __deepcopy__(self, memo):
+        cls = self.__class__
+        new_obj = cls.__new__(cls)
+        # Prevents infinite loops on circular references
+        memo[id(self)] = new_obj
+        import copy
+        # Deep-copy all instance attributes (both Parent and Child)
+        for key, value in self.__dict__.items():
+            if key == '_radio':
+                continue
+            setattr(new_obj, key, copy.deepcopy(value, memo))
+        return new_obj
+
+
+class KenwoodD7Position(D7Group):
     def __init__(self, name, shortname, radio, *args, **kwargs):
         super().__init__(name, shortname, *args, **kwargs)
         self._radio = radio
@@ -132,7 +156,7 @@ class KenwoodD7Position(RadioSettingGroup):
         self['west%s' % index].value._has_changed = False
 
 
-class KenwoodD7DTMFMemory(RadioSettingGroup):
+class KenwoodD7DTMFMemory(D7Group):
     DTMF_CHARSET = "ABCD#*0123456789 "
 
     def __init__(self, name, shortname, radio, *args, **kwargs):
@@ -178,7 +202,7 @@ class KenwoodD7DTMFMemory(RadioSettingGroup):
             element.value._has_changed = False
 
 
-class KenwoodD7ProgrammableVFOs(RadioSettingGroup):
+class KenwoodD7ProgrammableVFOs(D7Group):
     def __init__(self, name, shortname, radio, *args, **kwargs):
         self._radio = radio
         super().__init__(name, shortname, *args, **kwargs)
@@ -598,14 +622,6 @@ class KenwoodD7Family(chirp_common.LiveRadio):
             sdata = self._get_setting_data(prereq)
             self._set_setting(prereq, sdata, entry)
 
-    def _drain_input(self):
-        oldto = self.pipe.timeout
-        self.pipe.timeout = 0
-        # Read until a timeout
-        while len(self.pipe.read(1)):
-            pass
-        self.pipe.timeout = oldto
-
     def _empty_memory(self, memid):
         mem = chirp_common.Memory()
         if self._is_special(memid):
@@ -626,7 +642,7 @@ class KenwoodD7Family(chirp_common.LiveRadio):
             self.pipe.write(self._CMD_DELIMITER.encode('cp1252'))
             # Wait for it to be sent
             self.pipe.flush()
-            self._drain_input()
+            self.pipe.reset_input_buffer()
             try:
                 resp = self._command("ID")
             except UnicodeDecodeError:
@@ -647,6 +663,7 @@ class KenwoodD7Family(chirp_common.LiveRadio):
             # we have been hurling at it. Retry the ID at this
             # baud rate, which will almost definitely work.
             if "?" in resp:
+                self.pipe.reset_input_buffer()
                 resp = self._command("ID")
                 ret = self._parse_id_response(resp)
                 if ret is not None:
@@ -752,7 +769,9 @@ class KenwoodD7Family(chirp_common.LiveRadio):
 
     def _kenwood_get_bool(self, cmd):
         _cmd, result = self._kenwood_get(cmd)
-        return result == "1"
+        # Some bool settings can return multiple values (D700 APO)
+        # so ignore and take the first.
+        return result.split(',')[0] == "1"
 
     def _kenwood_get_int(self, cmd):
         _cmd, result = self._kenwood_get(cmd)
@@ -996,7 +1015,7 @@ class KenwoodD7Family(chirp_common.LiveRadio):
             if args:
                 cmd += self._ARG_DELIMITER + self._ARG_DELIMITER.join(args)
             cmd += self._CMD_DELIMITER
-            self._drain_input()
+            self.pipe.reset_input_buffer()
 
             LOG.debug("PC->RADIO: %s" % cmd.strip())
             self.pipe.write(cmd.encode('cp1252'))
@@ -2131,6 +2150,7 @@ class TMD700Radio(KenwoodD7Family):
     _SETTINGS = {
         "ABLG": {'type': 'string', 'max_len': 29},
         "AD": _BOOL,
+        "APO": _BOOL,
         "BEP": {'type': 'list',
                 'values': ("Off", "Key")},
         "BVOL": _VOLUME,

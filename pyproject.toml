@@ -24,6 +24,19 @@ dependencies = [
     "suds",
     "lark",
     "Pillow",
+    'pywin32; platform_system=="Windows"',
+]
+
+[project.optional-dependencies]
+test = [
+    # pytest 8 and higher seem to go insanely OOM on the driver tests
+    'pytest<8',
+    'pytest-xdist',
+    'pytest-html',
+    'pytest-split',
+    'pep8',
+    'pyyaml',
+    'ddt',
 ]
 
 [project.scripts]
@@ -50,3 +63,10 @@ include-package-data = true
 tag_regex = "^v(?P<version>\\d+\\.\\d+\\.\\d+.*)$"
 git_describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--match", "v[0-9]*"]
 fallback_version = "0.4.0.dev0"
+
+[tool.mypy]
+disable_error_code = ["import-untyped", "var-annotated", "import-not-found"]
+
+[[tool.mypy.overrides]]
+module = "chirp.drivers.*"
+disable_error_code = ["assignment"]

@@ -7,13 +7,16 @@ import math
 import os
 
 import requests
+import wx
 
 from chirp import chirp_common
 from chirp import errors
 from chirp import platform as chirp_platform
+from chirp import settings
 from chirp.sources import base
 from chirp.sources import fips
 
+_ = wx.GetTranslation
 LOG = logging.getLogger(__name__)
 
 NA_COUNTRIES = [
@@ -38,6 +41,7 @@ STATES = {
     'Mexico': MEXICO_STATES,
 }
 MODES = ['FM', 'DV', 'DMR', 'DN']
+KM_PER_MILE = 1.609344
 
 
 def parse_tone(val):
@@ -75,6 +79,41 @@ def distance(lat_a, lon_a, lat_b, lon_b):
     return earth_radius_km * c
 
 
+def convert_distance(value, from_unit, to_unit):
+    if from_unit == to_unit:
+        return value
+    if from_unit == 'km' and to_unit == 'mi':
+        return value / KM_PER_MILE
+    if from_unit == 'mi' and to_unit == 'km':
+        return value * KM_PER_MILE
+    raise ValueError('Unsupported distance units: %s to %s' % (
+        from_unit, to_unit))
+
+
+def direction(lat_a, lon_a, lat_b, lon_b):
+    """Return the 16-point compass direction from A to B."""
+    lat_a = math.radians(lat_a)
+    lon_a = math.radians(lon_a)
+    lat_b = math.radians(lat_b)
+    lon_b = math.radians(lon_b)
+
+    dlon = lon_b - lon_a
+    y = math.sin(dlon) * math.cos(lat_b)
+    x = (math.cos(lat_a) * math.sin(lat_b) -
+         math.sin(lat_a) * math.cos(lat_b) * math.cos(dlon))
+    bearing = (math.degrees(math.atan2(y, x)) + 360) % 360
+    compass_points = ('N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE',
+                      'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW')
+    return compass_points[int((bearing + 11.25) / 22.5) % 16]
+
+
+def item_coordinates(item):
+    try:
+        return float(item['Lat']), float(item['Long'])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 class RepeaterBook(base.NetworkResultRadio):
     VENDOR = 'RepeaterBook'
 
@@ -102,7 +141,7 @@ class RepeaterBook(base.NetworkResultRadio):
             pass
         except Exception as e:
             LOG.exception('Failed to create %s: %s' % (db_dir, e))
-            status.set_fail('Internal error - check log')
+            status.set_fail(_('Internal error - check log'))
             return
         data_file = os.path.join(db_dir, fn)
         try:
@@ -140,22 +179,22 @@ class RepeaterBook(base.NetworkResultRadio):
             if modified:
                 # If we have a cached file, it's better than nothing so use
                 # it since the server was not contactable
-                status.send_status('Using cached data', 50)
+                status.send_status(_('Using cached data'), 50)
                 return data_file
         if r.status_code == 304:
-            status.send_status('Using cached data', 50)
+            status.send_status(_('Using cached data'), 50)
             LOG.debug('Server reports no changes so marking our cache '
                       'as current')
             os.utime(data_file, None)
-            status.send_status('Complete', 50)
+            status.send_status(_('Complete'), 50)
             return data_file
         elif r.status_code != 200:
             if modified:
                 # If we have a cached file, it's better than nothing, so use
                 # it since the server refused.
-                status.send_status('Using cached data', 50)
+                status.send_status(_('Using cached data'), 50)
                 return data_file
-            status.send_fail('Got error code %i (%s) from server' % (
+            status.send_fail(_('Got error code %i (%s) from server') % (
                 r.status_code, r.reason))
             LOG.error('Repeaterbook query %r returned %i (%s)',
                       r.url, r.status_code, r.reason)
@@ -170,7 +209,7 @@ class RepeaterBook(base.NetworkResultRadio):
             chunk = decomp.decompress(chunk)
             data += chunk
             counter += len(chunk)
-            status.send_status('Downloading', counter / probable_end * 50)
+            status.send_status(_('Downloading'), counter / probable_end * 50)
 
         try:
             results = json.loads(data)
@@ -179,7 +218,7 @@ class RepeaterBook(base.NetworkResultRadio):
             LOG.error('Repeaterbook query %r returned %i',
                       r.url, r.status_code)
             LOG.error('Start of data:%s%s', os.linesep, data[:256])
-            status.send_fail('RepeaterBook returned invalid response')
+            status.send_fail(_('RepeaterBook returned invalid response'))
             return
 
         try:
@@ -189,7 +228,7 @@ class RepeaterBook(base.NetworkResultRadio):
                 f.write(json.dumps(results).encode('utf-8'))
         except Exception as e:
             LOG.exception('Failed to write data to %s: %s' % (tmp, e))
-            status.send_fail('Failed to write RepeaterBook data to disk')
+            status.send_fail(_('Failed to write RepeaterBook data to disk'))
             return
 
         if results['count']:
@@ -201,10 +240,10 @@ class RepeaterBook(base.NetworkResultRadio):
                 os.rename(tmp, data_file)
         else:
             os.remove(tmp)
-            status.send_fail('No results!')
+            status.send_fail(_('No results!'))
             return
 
-        status.send_status('Download complete', 50)
+        status.send_status(_('Download complete'), 50)
         return data_file
 
     def _merge_cached(self, service, country, data, exclude_file):
@@ -272,10 +311,31 @@ class RepeaterBook(base.NetworkResultRadio):
         m.name = item['Landmark'] or item['Callsign']
         return m
 
+    @staticmethod
+    def add_distance_extra(memory, distance_km, direction, distance_unit):
+        memory.extra = settings.RadioSettingGroup('Extra', 'extra')
+        display_distance = convert_distance(distance_km, 'km', distance_unit)
+        unit_label = 'mi' if distance_unit == 'mi' else 'km'
+        distance_value = settings.RadioSettingValueFloat(
+            0, 20016, display_distance, 0.1, 1)
+        distance_value.set_mutable(False)
+        memory.extra.append(settings.RadioSetting(
+            'distance', 'Distance (%s)' % unit_label, distance_value))
+
+        direction_value = settings.RadioSettingValueString(
+            1, 20, direction, autopad=False)
+        direction_value.set_mutable(False)
+        memory.extra.append(settings.RadioSetting(
+            'direction', 'Direction', direction_value))
+
     def do_fetch(self, status, params):
-        lat = float(params.pop('lat') or 0)
-        lon = float(params.pop('lon') or 0)
-        dist = int(params.pop('dist') or 0)
+        lat = params.pop('lat')
+        lon = params.pop('lon')
+        has_location = (lat not in (None, '') and lon not in (None, ''))
+        lat = float(lat or 0)
+        lon = float(lon or 0)
+        dist = float(params.pop('dist') or 0)
+        distance_unit = params.pop('distance_unit', 'km')
         search_filter = params.pop('filter', '')
         bands = params.pop('bands', [])
         modes = params.pop('modes', [])
@@ -291,23 +351,22 @@ class RepeaterBook(base.NetworkResultRadio):
             return
 
         data = json.loads(open(data_file, 'rb').read())
-        if lat and lon and dist and cached:
+        if has_location and dist and cached:
             self._merge_cached(params.get('service', ''),
                                params.get('country'),
                                data, data_file)
 
-        status.send_status('Parsing', 50)
+        status.send_status(_('Parsing'), 50)
 
         def sorter(item):
-            if lat == 0 and lon == 0:
+            if not has_location:
                 # No sort if not provided
                 return 0
-            if not item.get('Lat') or not item.get('Long'):
+            coords = item_coordinates(item)
+            if not coords:
                 # Invalid or missing coordinates
                 return 0
-            return distance(lat, lon,
-                            float(item.get('Lat', 0)),
-                            float(item.get('Long', 0)))
+            return distance(lat, lon, *coords)
 
         def match(item):
             search_fields = ('County', 'State', 'Landmark', 'Nearest City',
@@ -336,11 +395,10 @@ class RepeaterBook(base.NetworkResultRadio):
                 continue
             if item['Operational Status'] != 'On-air':
                 continue
-            if dist and lat and lon and (
-                distance(lat, lon,
-                         float(item.get('Lat') or 0),
-                         float(item.get('Long') or 0)) > dist):
-                continue
+            coords = item_coordinates(item)
+            if dist and has_location:
+                if not coords or distance(lat, lon, *coords) > dist:
+                    continue
             if not match(item):
                 continue
             if not included_band(item):
@@ -360,6 +418,11 @@ class RepeaterBook(base.NetworkResultRadio):
                 m.mode = 'FM'
             if modes and m.mode not in modes:
                 continue
+            if has_location and coords:
+                distance_km = distance(lat, lon, *coords)
+                self.add_distance_extra(
+                    m, distance_km, direction(lat, lon, *coords),
+                    distance_unit)
             m.number = i
             i += 1
             self._memories.append(m)

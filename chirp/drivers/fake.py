@@ -1,4 +1,5 @@
 import importlib
+import json
 import logging
 import os
 import struct
@@ -7,6 +8,7 @@ import time
 from chirp import chirp_common
 from chirp import directory
 from chirp import errors
+from chirp import memmap
 from chirp import settings
 from chirp import util
 
@@ -19,11 +21,43 @@ class FakeLiveRadio(chirp_common.LiveRadio):
 
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
-        self.settings = {'knob': 5}
+        self.settings = {
+            'knob': 5,
+            'float_value': 2.5,
+            'boolean_value': True,
+            'list_value': 'Medium',
+            'map_value': 'Low',
+            'string_value': 'CHIRP',
+        }
         self.memories = []
         for i in range(1, 12):
             m = chirp_common.Memory(i, empty=i > 5, name='channel %i' % i)
             m.freq = 146520000
+            m.extra = settings.RadioSettingGroup('Extra', 'extra')
+            m.extra.append(settings.RadioSetting(
+                'float_value', 'Float Value',
+                settings.RadioSettingValueFloat(
+                    -100, 100, i + 0.5, 0.1, 1)))
+            m.extra.append(settings.RadioSetting(
+                'int_value', 'Int Value',
+                settings.RadioSettingValueInteger(
+                    -100, 100, 10)))
+            m.extra.append(settings.RadioSetting(
+                'boolean_value', 'Boolean Value',
+                settings.RadioSettingValueBoolean(i % 2 == 0)))
+            m.extra.append(settings.RadioSetting(
+                'list_value', 'List Value',
+                settings.RadioSettingValueList(
+                    ['Low', 'Medium', 'High'], current_index=i % 3)))
+            m.extra.append(settings.RadioSetting(
+                'map_value', 'Map Value',
+                settings.RadioSettingValueMap(
+                    [('Off', 0), ('Low', 5), ('High', 10)],
+                    mem_val=[0, 5, 10][i % 3])))
+            m.extra.append(settings.RadioSetting(
+                'string_value', 'String Value',
+                settings.RadioSettingValueString(
+                    0, 16, 'Memory %02i' % i, autopad=False)))
             self.memories.append(m)
         self.memories[-1].extd_number = 'Special'
 
@@ -59,12 +93,36 @@ class FakeLiveRadio(chirp_common.LiveRadio):
                 'knob', 'A knob',
                 settings.RadioSettingValueInteger(0, 10,
                                                   self.settings['knob'])))
+        g.append(settings.RadioSetting(
+            'float_value', 'A float',
+            settings.RadioSettingValueFloat(
+                -100, 100, self.settings['float_value'], 0.1, 1)))
+        g.append(settings.RadioSetting(
+            'boolean_value', 'A boolean',
+            settings.RadioSettingValueBoolean(
+                self.settings['boolean_value'])))
+        list_options = ['Low', 'Medium', 'High']
+        g.append(settings.RadioSetting(
+            'list_value', 'A list',
+            settings.RadioSettingValueList(
+                list_options,
+                current_index=list_options.index(
+                    self.settings['list_value']))))
+        map_entries = [('Off', 0), ('Low', 5), ('High', 10)]
+        g.append(settings.RadioSetting(
+            'map_value', 'A map',
+            settings.RadioSettingValueMap(
+                map_entries, user_option=self.settings['map_value'])))
+        g.append(settings.RadioSetting(
+            'string_value', 'A string',
+            settings.RadioSettingValueString(
+                0, 16, self.settings['string_value'], autopad=False)))
         return settings.RadioSettings(g)
 
     def set_settings(self, rs):
         for e in rs:
             if isinstance(e, settings.RadioSetting):
-                self.settings[e.name] = e.value
+                self.settings[e.get_name()] = e.value.get_value()
             else:
                 self.set_settings(e)
 
@@ -123,6 +181,77 @@ class FakeCloneFail(chirp_common.CloneModeRadio):
         s.msg = 'Gonna fail...'
         self.status_fn(s)
         raise errors.RadioError('This always fails')
+
+
+class FakeCloneRadio(chirp_common.CloneModeRadio):
+    VENDOR = 'CHIRP'
+    MODEL = 'Fake Clone Radio'
+    VARIANT = 'JSON'
+
+    def __init__(self, pipe):
+        super().__init__(pipe)
+        if self._mmap is None:
+            self.memories = FakeLiveRadio(None).memories
+            self._update_mmap()
+
+    def _update_mmap(self):
+        memories = []
+        for mem in self.memories:
+            data = {key: value for key, value in mem.__dict__.items()
+                    if key != 'extra'}
+            if mem.power is not None:
+                data['power'] = {
+                    'label': mem.power._label,
+                    'dbm': float(mem.power),
+                }
+            data['extra'] = {
+                setting.get_name(): setting.value.get_value()
+                for setting in mem.extra
+            }
+            memories.append(data)
+
+        data = json.dumps({'memories': memories}, sort_keys=True)
+        self._mmap = memmap.MemoryMapBytes(data.encode('utf-8'))
+
+    def process_mmap(self):
+        data = json.loads(self._mmap.get_packed().decode('utf-8'))
+        self.memories = FakeLiveRadio(None).memories
+        for record in data['memories']:
+            mem = self.memories[record['number'] - 1]
+            for key, value in record.items():
+                if key == 'extra':
+                    for name, setting_value in value.items():
+                        mem.extra[name].value.set_value(setting_value)
+                elif key == 'power' and value is not None:
+                    mem.power = chirp_common.PowerLevel(
+                        value['label'], dBm=value['dbm'])
+                else:
+                    setattr(mem, key, value)
+
+    def get_features(self):
+        rf = chirp_common.RadioFeatures()
+        rf.memory_bounds = (1, 10)
+        rf.has_bank = False
+        rf.valid_name_length = 8
+        rf.valid_characters = chirp_common.CHARSET_ASCII
+        rf.valid_special_chans = ['Special']
+        return rf
+
+    def get_memory(self, number):
+        if number == 'Special':
+            number = len(self.memories)
+        return self.memories[number - 1]
+
+    def set_memory(self, mem):
+        self.memories[mem.number - 1] = mem.dupe()
+        self._update_mmap()
+
+    def sync_in(self):
+        self.memories = FakeLiveRadio(None).memories
+        self._update_mmap()
+
+    def sync_out(self):
+        self._update_mmap()
 
 
 class FakeKenwoodSerial:
@@ -217,3 +346,88 @@ def register_fakes():
     directory.register(FakeLiveSlowRadio)
     directory.register(FakeLiveRadioWithErrors)
     directory.register(FakeCloneFail)
+    directory.register(FakeCloneRadio)
+
+
+def encode_uvpro_rf_ch(idx, rx_hz, tx_hz, name='', byte13=0xC0):
+    """25-byte RfCh: FM, byte13 default 0xC0 = scan + High."""
+    bits = 0
+    for width, val in [(8, idx), (2, 0), (30, tx_hz), (2, 0), (30, rx_hz),
+                       (16, 0), (16, 0)]:
+        bits = (bits << width) | (val & ((1 << width) - 1))
+    head = bits.to_bytes(13, 'big')
+    return (head + bytes([byte13, 0]) +
+            name.encode('ascii')[:10].ljust(10, b'\x00'))
+
+
+class FakeUVProSerial:
+    """Enough GAIA for BTECH UV-PRO live download/upload in the GUI."""
+
+    def __init__(self, *a, **k):
+        self._rbuf = b''
+        self.sent = []
+        self._channels = {}
+        for i, (hz, nm) in enumerate([
+                (146520000, 'CALL'),
+                (146940000, 'RPT1'),
+                (147000000, 'RPT2'),
+                (446000000, 'UHF1')]):
+            self._channels[i] = encode_uvpro_rf_ch(i, hz, hz, nm)
+        self.soft_ver = 147
+        self.region_count = 6
+        self.curr_region = 1
+        self.region_name = b'Monmouth'
+        self.timeout = 0.25
+        self.write_timeout = 2
+
+    def _reply(self, cmd, body):
+        payload = struct.pack('>HH', 2, 0x8000 | cmd) + body
+        return bytes([0xFF, 0x01, 0x00, len(payload) - 4]) + payload
+
+    def write(self, buffer):
+        self.sent.append(bytes(buffer))
+        if not buffer.startswith(b'\xff\x01'):
+            return
+        grp, cmd = struct.unpack('>HH', buffer[4:8])
+        if cmd == 4:  # GET_DEV_INFO
+            d6 = (self.region_count >> 4) & 0x03
+            d7 = ((self.region_count & 0x0F) << 4)
+            info = (bytes([6]) + (260).to_bytes(2, 'big') + bytes([1]) +
+                    self.soft_ver.to_bytes(2, 'big') +
+                    bytes([d6, d7, 30, 0]))
+            self._rbuf += self._reply(4, b'\x00' + info)
+        elif cmd == 13:  # READ_RF_CH
+            ch = buffer[8]
+            if ch >= 30:
+                self._rbuf += self._reply(13, b'\x05')
+            elif ch in self._channels:
+                self._rbuf += self._reply(13, b'\x00' + self._channels[ch])
+            else:
+                self._rbuf += self._reply(
+                    13, b'\x00' + encode_uvpro_rf_ch(ch, 0, 0))
+        elif cmd == 14:  # WRITE_RF_CH
+            rec = bytes(buffer[8:33])
+            self._channels[rec[0]] = rec
+            self._rbuf += self._reply(14, bytes([0, rec[0]]))
+        elif cmd == 20:  # GET_HT_STATUS
+            s2 = (self.curr_region >> 2) & 0x0F
+            s3 = ((self.curr_region & 0x03) << 6)
+            self._rbuf += self._reply(20, b'\x00' + bytes([0x80, 0, s2, s3]))
+        elif cmd == 73:  # READ_REGION_NAME
+            idx = buffer[8] if len(buffer) > 8 else 0
+            name = self.region_name if idx == self.curr_region else b''
+            self._rbuf += self._reply(
+                73, b'\x00' + bytes([idx]) + name.ljust(10, b'\x00'))
+        else:
+            self._rbuf += self._reply(cmd, b'\x05')
+
+    def read(self, n):
+        ret = self._rbuf[:n]
+        self._rbuf = self._rbuf[n:]
+        return ret
+
+    def close(self):
+        pass
+
+    def log(self, msg):
+        pass
