@@ -90,7 +90,7 @@ def blank_destination(rclass):
     try:
         radio = rclass(None)
     except Exception as e:
-        raise service_errors.UsageError(
+        raise service_errors.InternalError(
             "cannot instantiate %s for validation: %s" % (rclass.MODEL, e))
 
     def _empty_slot(number):

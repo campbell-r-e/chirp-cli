@@ -50,13 +50,21 @@ def _attach_log(pipe):
 
 
 def resolve_radio_class(model):
-    """Look up a driver class by its identification string."""
-    try:
-        return directory.get_radio(model)
-    except Exception:
+    """Look up a driver class by its identification string.
+
+    An unknown model is ``not_found``; anything else going wrong in the
+    lookup is a driver problem and surfaces as ``internal`` with its message.
+    """
+    if model not in directory.DRV_TO_RADIO:
         raise CliError(
             "unknown radio model %r (see `warble radios list`)" % model,
             code="not_found", exit_code=EXIT_NOTFOUND)
+    try:
+        return directory.get_radio(model)
+    except Exception as e:
+        LOG.exception("driver lookup failed for %r", model)
+        raise CliError("cannot load the driver for %r: %s" % (model, e),
+                       code="internal")
 
 
 def open_serial(port, baud):

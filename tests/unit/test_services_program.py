@@ -88,3 +88,13 @@ class TestProgramService(base.BaseTest):
                        os.path.join(self.tempdir, 'no.img'),
                        self._csv(146520000)])
         self.assertEqual(rc, 6)
+
+    def test_driver_that_fails_to_construct_is_internal(self):
+        class Broken:
+            MODEL = "Broken"
+
+            def __init__(self, pipe):
+                raise RuntimeError("driver bug")
+        with self.assertRaises(service_errors.InternalError) as cm:
+            svc.blank_destination(Broken)
+        self.assertIn("driver bug", cm.exception.message)
