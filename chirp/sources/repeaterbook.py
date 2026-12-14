@@ -1,4 +1,5 @@
 import datetime
+import gettext
 import glob
 import json
 import logging
@@ -7,7 +8,6 @@ import math
 import os
 
 import requests
-import wx
 
 from chirp import chirp_common
 from chirp import errors
@@ -16,7 +16,7 @@ from chirp import settings
 from chirp.sources import base
 from chirp.sources import fips
 
-_ = wx.GetTranslation
+_ = gettext.gettext
 LOG = logging.getLogger(__name__)
 
 NA_COUNTRIES = [

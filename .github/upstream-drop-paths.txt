@@ -19,6 +19,7 @@ chirpwx.py
 # Tests that existed only to exercise GUI modules.
 tests/unit/test_wxui_memquery.py
 tests/unit/test_wxui_radiothread.py
+tests/unit/test_open_serial.py
 
 # Desktop-app packaging.
 snap
