@@ -42,6 +42,10 @@ Failure:
            "details": [{"number": 7, "reason": "Frequency out of range"}]}}
 ```
 
+If a command succeeds but its result cannot be rendered, the envelope is
+`{"status": "ok", "command": ..., "data": {}, "render_error": "..."}` with
+exit 0: the work was done, only the result data was lost.
+
 `command` is the dotted subcommand path (`channels.validate`,
 `query.repeaterbook`, …).
 

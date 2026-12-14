@@ -13,6 +13,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import io
+import json
 import os
 import shutil
 import tempfile
@@ -291,8 +293,13 @@ class TestMainRendering(base.BaseTest):
             args = parser.parse_args(["--json", "radios", "list"])
             handler = mock.Mock(return_value={"x": 1})
             args.func = handler
-            with mock.patch.object(app, 'build_parser') as bp:
+            with mock.patch.object(app, 'build_parser') as bp, \
+                    mock.patch('sys.stdout', new_callable=io.StringIO) as out:
                 bp.return_value.parse_args.return_value = args
                 rc = app.main(["--json", "radios", "list"])
         handler.assert_called_once()
         self.assertEqual(rc, 0)
+        envelope = json.loads(out.getvalue())
+        self.assertEqual(envelope["status"], "ok")
+        self.assertEqual(envelope["data"], {})
+        self.assertIn("cannot render", envelope["render_error"])

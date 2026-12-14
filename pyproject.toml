@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 # Warble -- a friendlier way to program your radio. Product/distribution name
-# only; the importable Python package stays `chirp` (see [tool.setuptools], and
-# docs/rebrand-warble.md for why) so upstream driver updates keep merging.
+# only; the importable Python package stays `chirp` (see [tool.setuptools]) so
+# upstream driver updates keep merging.
 name = "warble"
 # Version is derived from git by setuptools-scm (see [tool.setuptools_scm]),
 # so it can never silently go stale the way a hardcoded literal does.

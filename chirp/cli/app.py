@@ -25,6 +25,7 @@ rendering and exit codes so the machine contract in
 
 import argparse
 import importlib.metadata
+import json
 import logging
 import os
 import sys
@@ -106,6 +107,14 @@ def main(argv=None):
         LOG.exception("output failed after %s succeeded", command)
         print("warning: %s succeeded but its output could not be rendered: "
               "%s" % (command, e), file=sys.stderr)
+        if args.json:
+            # Callers parse stdout; give them a valid envelope that says the
+            # command succeeded and its result data was lost.
+            try:
+                print(json.dumps({"status": "ok", "command": command,
+                                  "data": {}, "render_error": str(e)}))
+            except OSError:
+                pass        # stdout itself is gone (closed pipe)
         return output.EXIT_OK
 
 
