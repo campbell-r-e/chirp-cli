@@ -55,7 +55,7 @@ jobs:
           echo "Upstream master: ${upstream_sha}"
 
           # Auto-resolve fork-owned files (marked `merge=ours` in
-          # .gitattributes, e.g. setup.py and py3-test.yaml) by keeping the
+          # .gitattributes, e.g. pyproject.toml and py3-test.yaml) by keeping the
           # fork's version. Other conflicts still fail the merge below.
           git config merge.ours.driver true
 

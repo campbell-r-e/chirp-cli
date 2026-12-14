@@ -117,6 +117,11 @@ sync has to discard it, in two different ways:
 The removed paths live in **`.github/upstream-drop-paths.txt`**, read by both CI and
 `tools/sync-upstream.sh`. Edit that file, not the two consumers.
 
+`pyproject.toml` is marked `merge=ours` in `.gitattributes`: it carries the warble
+packaging, so upstream edits to it (dependencies, test extras, `[tool.mypy]`) never merge
+on their own. Check `git log upstream/master -- pyproject.toml` on each sync and port them
+by hand.
+
 **Merging upstream by hand? Use `tools/sync-upstream.sh`.** A plain `git merge
 upstream/master` inherits none of this and will either stop on a modify/delete conflict
 or quietly let the GUI back in.
