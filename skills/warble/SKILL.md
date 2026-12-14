@@ -49,6 +49,16 @@ Read `references/cli-reference.md` for the full command/flag surface and the
 exact envelope + exit-code contract. Read `references/workflows.md` for
 step-by-step recipes. Load them as needed — don't guess flags.
 
+## MCP tools (desktop app)
+
+If warble is also installed as an MCP server (`warble-mcp`, extra `[mcp]`),
+its typed tools mirror the commands below. A radio write is two steps: a
+preview call (`program_dry_run`, `upload_image_preview`, `bootscreen_preview`)
+returns a `plan_id`, and the write tool (`program_write`, `upload_image`,
+`bootscreen_upload`) takes only that `plan_id`. Plans are single use, expire
+in about 10 minutes and are refused if an input file changed. Backups are
+always on. It is not yet live-tested with a real radio.
+
 ## The main workflow: "program my radio for <place>"
 
 Do these in order. Stop and report if any step returns a non-zero exit code.

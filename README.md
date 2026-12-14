@@ -113,6 +113,56 @@ $ warble upload --radio Baofeng_5RM --port /dev/ttyUSB0 -i my-radio.img --confir
   codes.
 - Nothing is written to a radio without `--confirm`.
 
+## Use with the Claude desktop app
+
+**Not yet live-tested with a real radio.** The server is tested with images,
+mocks and fake serial ports only. Try it on a spare radio, with a backup, and
+read each approval prompt before you accept it.
+
+`warble-mcp` is a local server (stdio) that gives the Claude desktop app a
+fixed set of typed tools. It has no shell, no file editing and no "run warble
+with arguments" tool, so chat can do only what the tools allow.
+
+Install it with the `mcp` extra:
+
+```console
+$ uv tool install 'warble[mcp] @ git+https://github.com/campbell-r-e/chirp-cli'
+$ which warble-mcp        # Windows: where warble-mcp
+```
+
+Then add it to `claude_desktop_config.json` (macOS:
+`~/Library/Application Support/Claude/claude_desktop_config.json`; Windows:
+`%APPDATA%\Claude\claude_desktop_config.json`) and restart the app. Use the
+full path printed above if the app cannot find the command:
+
+```json
+{
+  "mcpServers": {
+    "warble": {
+      "command": "warble-mcp"
+    }
+  }
+}
+```
+
+How approvals work:
+
+- **Read tools** (`radios_list`, `radios_detect`, `download`,
+  `query_repeaterbook`, `channels_*`, `config_list`, `config_get`,
+  `bootscreen_info`, and the previews `program_dry_run`,
+  `upload_image_preview`, `bootscreen_preview`) are safe to set to "Always
+  allow". Some create a new local file (backups, merged lists); they refuse to
+  overwrite an existing file.
+- **Write tools** (`program_write`, `upload_image`, `bootscreen_upload`,
+  `config_set`) are marked destructive. Approve each one every time.
+- A radio write needs a fresh preview. `program_dry_run` returns a `plan_id`
+  tied to the exact image and CSV contents, radio and port. `program_write`
+  takes only that `plan_id`, and refuses one that is unknown, older than 10
+  minutes, already used, or whose files changed since the preview.
+- Backups are always on and never overwrite a file. As with the CLI, the
+  backup made by `program_write` is a copy of the image you supplied, not a
+  fresh read of the radio, so download a fresh image right before writing.
+
 ## License
 
 Warble is licensed GPL-3.0-only. It is derived from CHIRP
