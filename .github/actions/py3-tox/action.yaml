@@ -17,15 +17,13 @@ runs:
   steps:
     - name: Install dependencies
       shell: bash
+      # Install tox into the requested Python so its environments use that
+      # interpreter. warble requires Python 3.12; the runner's system tox
+      # runs on 3.10 and cannot install the package.
       run: |
-        sudo apt-get update
-        sudo apt-get install python3-pip tox
-        if tox --version | grep ^3; then
-            sudo apt-get purge tox
-            sudo pip install tox==4.4.8
-        fi
+        python${{ inputs.py_version }} -m pip install 'tox>=4,<5'
     - name: Run tox
       shell: bash
       run: |
         git fetch origin $GITHUB_BASE_REF || true
-        tox -e ${{ inputs.tox_target }} -- ${{ inputs.tox_args }}
+        python${{ inputs.py_version }} -m tox -e ${{ inputs.tox_target }} -- ${{ inputs.tox_args }}
