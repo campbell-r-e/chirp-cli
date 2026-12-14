@@ -110,8 +110,11 @@ def main(argv=None):
         if args.json:
             # Callers parse stdout; give them a valid envelope that says the
             # command succeeded and its result data was lost.
-            print(json.dumps({"status": "ok", "command": command,
-                              "data": {}, "render_error": str(e)}))
+            try:
+                print(json.dumps({"status": "ok", "command": command,
+                                  "data": {}, "render_error": str(e)}))
+            except OSError:
+                pass        # stdout itself is gone (closed pipe)
         return output.EXIT_OK
 
 

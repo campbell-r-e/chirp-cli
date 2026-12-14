@@ -4,10 +4,11 @@
 # silently and everyone would believe they are covered, so say so once on
 # stderr (non-blocking: the hooks still fail open).
 if ! command -v jq >/dev/null 2>&1; then
-    # Without jq the session id in the hook input can't be read, so key the
-    # stamp on the user and the parent (Claude) process instead.
-    _jq_stamp="${TMPDIR:-/tmp}/warble-hookwarn-$(id -u)-${PPID}-nojq"
-    if [ ! -e "$_jq_stamp" ]; then
+    # Without jq the session id in the hook input can't be read (and the
+    # hook's parent may be a throwaway wrapper shell), so warn once per user
+    # every 12 hours instead.
+    _jq_stamp="${TMPDIR:-/tmp}/warble-hookwarn-$(id -u)-nojq"
+    if [ -z "$(find "$_jq_stamp" -mmin -720 2>/dev/null)" ]; then
         : >"$_jq_stamp" 2>/dev/null || true
         echo "warble hooks: jq is not installed, so the validation hooks are DISABLED" >&2
     fi
