@@ -117,12 +117,12 @@ def main(argv=None):
         return emit.fail(output.cli_error(e))
     except KeyboardInterrupt:
         return emit.fail(output.CliError(
-            "interrupted", code="interrupted", exit_code=1))
+            "interrupted", code="interrupted"))
     except Exception as e:
         # Never leak a traceback to the skill; log it and emit a clean error.
         LOG.exception("unhandled error in %s", command)
         return emit.fail(output.CliError(
-            str(e), code="internal", exit_code=1))
+            str(e), code="internal"))
     # The handler succeeded (and may have written to a radio or a file), so a
     # rendering failure must not be reported as a failed command.
     try:

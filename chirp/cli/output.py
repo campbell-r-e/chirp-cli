@@ -50,15 +50,17 @@ class CliError(Exception):
     :param message: human-readable message
     :param code: stable error code string (usage, validation, hardware,
         network, not_found, internal, error)
-    :param exit_code: process exit code (see EXIT_* constants)
+    :param exit_code: process exit code (see EXIT_* constants); derived
+        from ``code`` when not given
     :param details: optional list of detail items (dicts or strings)
     """
 
-    def __init__(self, message, code="error", exit_code=1, details=None):
+    def __init__(self, message, code="error", exit_code=None, details=None):
         super().__init__(message)
         self.message = message
         self.code = code
-        self.exit_code = exit_code
+        self.exit_code = (_CODE_TO_EXIT.get(code, 1) if exit_code is None
+                          else exit_code)
         self.details = details or []
 
 
@@ -71,7 +73,6 @@ def cli_error(service_error):
     """
     return CliError(service_error.message,
                     code=service_error.code,
-                    exit_code=_CODE_TO_EXIT.get(service_error.code, 1),
                     details=service_error.details)
 
 
@@ -82,14 +83,12 @@ class Emitter:
         self.command = command
         self.as_json = as_json
 
-    def ok(self, data=None, human=None):
+    def ok(self, data=None):
         if self.as_json:
             print(json.dumps({"status": "ok",
                               "command": self.command,
                               "data": data or {}},
                              default=str))
-        elif human is not None:
-            print(human)
         elif data is not None:
             print(_human_default(data))
         return EXIT_OK
@@ -120,5 +119,5 @@ def _detail_line(detail):
 
 
 def _human_default(data):
-    """Best-effort human rendering when a command supplies no ``human``."""
+    """Best-effort human rendering of a command's result data."""
     return json.dumps(data, indent=2, sort_keys=True)

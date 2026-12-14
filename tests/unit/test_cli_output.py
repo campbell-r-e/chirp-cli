@@ -81,9 +81,32 @@ class TestEmitter(base.BaseTest):
         self.assertEqual(out.getvalue(), "")
         self.assertIn("unknown model 'X'", errbuf.getvalue())
 
-    def test_human_ok_prints_supplied_text(self):
+    def test_human_ok_prints_default_rendering(self):
         emit = output.Emitter("radios.list", as_json=False)
         buf = io.StringIO()
         with redirect_stdout(buf):
-            emit.ok({"count": 1}, human="1 radio")
-        self.assertEqual(buf.getvalue().strip(), "1 radio")
+            emit.ok({"count": 1})
+        self.assertEqual(json.loads(buf.getvalue()), {"count": 1})
+
+    def test_every_code_maps_to_its_documented_exit_code(self):
+        expected = {"usage": 2, "validation": 3, "hardware": 4,
+                    "network": 5, "not_found": 6, "internal": 1,
+                    "error": 1, "interrupted": 1}
+        for code, exit_code in expected.items():
+            self.assertEqual(output.CliError("x", code=code).exit_code,
+                             exit_code, code)
+
+    def test_explicit_exit_code_still_wins(self):
+        self.assertEqual(
+            output.CliError("x", code="usage", exit_code=9).exit_code, 9)
+
+    def test_service_error_codes_all_map(self):
+        from chirp.services import errors as service_errors
+        for cls in (service_errors.UsageError, service_errors.ValidationError,
+                    service_errors.HardwareError, service_errors.NetworkError,
+                    service_errors.NotFoundError,
+                    service_errors.InternalError):
+            err = output.cli_error(cls("m"))
+            self.assertEqual(err.exit_code, output._CODE_TO_EXIT.get(
+                cls.code, 1))
+            self.assertEqual(err.code, cls.code)

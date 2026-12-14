@@ -22,7 +22,7 @@ restore a known-good backup. Requires ``--confirm``.
 
 from chirp import chirp_common
 from chirp.cli import radio_io
-from chirp.cli.output import CliError, EXIT_HARDWARE
+from chirp.cli.output import CliError
 
 
 def register(sub):
@@ -41,7 +41,7 @@ def cmd_upload(args):
     rclass = radio_io.resolve_radio_class(args.radio)
     if not issubclass(rclass, chirp_common.CloneModeRadio):
         raise CliError("%s is not a clone-mode radio" % args.radio,
-                       code="hardware", exit_code=EXIT_HARDWARE)
+                       code="hardware")
     # Validate the image and its match to --radio before any port is opened,
     # even for a dry run, so a bad image is caught while it is still harmless.
     radio = radio_io.require_image_matches(rclass, args.image)
@@ -55,7 +55,7 @@ def cmd_upload(args):
         radio.sync_out()
     except Exception as e:
         raise CliError("upload failed: %s" % e,
-                       code="hardware", exit_code=EXIT_HARDWARE)
+                       code="hardware")
     finally:
         radio_io.close_serial(pipe)
     return {"uploaded": True, "image": args.image, "radio": args.radio}

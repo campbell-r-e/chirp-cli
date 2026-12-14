@@ -28,8 +28,7 @@ import os
 
 from chirp import errors
 from chirp.cli import radio_io
-from chirp.cli.output import (
-    CliError, EXIT_USAGE, EXIT_HARDWARE, EXIT_NOTFOUND)
+from chirp.cli.output import CliError
 
 LOG = logging.getLogger("warble")
 
@@ -115,11 +114,11 @@ def cmd_upload(args):
         raise CliError(
             "%s does not support boot-screen upload (supported: the Baofeng "
             "5RM / K5-Plus / UV-5RM Plus / AR-5RM family)" % args.radio,
-            code="not_found", exit_code=EXIT_NOTFOUND)
+            code="not_found")
 
     if not os.path.exists(args.image):
         raise CliError("image file %r does not exist" % args.image,
-                       code="not_found", exit_code=EXIT_NOTFOUND)
+                       code="not_found")
 
     # Convert + auto-scale offline first, so a bad or unsupported image fails
     # before we ever open the serial port (mirrors the driver's own
@@ -127,10 +126,10 @@ def cmd_upload(args):
     try:
         img_data = api["convert"](args.image)
     except errors.RadioError as e:
-        raise CliError(str(e), code="usage", exit_code=EXIT_USAGE)
+        raise CliError(str(e), code="usage")
     except Exception as e:
         raise CliError("cannot process image %r: %s" % (args.image, e),
-                       code="usage", exit_code=EXIT_USAGE)
+                       code="usage")
 
     summary = {"radio": args.radio, "image": args.image,
                "target_size": {"width": api["width"],
@@ -151,7 +150,7 @@ def cmd_upload(args):
         api["upload"](radio, img_data)
     except Exception as e:
         raise CliError("boot-screen upload failed: %s" % e,
-                       code="hardware", exit_code=EXIT_HARDWARE)
+                       code="hardware")
     finally:
         try:
             radio.pipe.reset_input_buffer()

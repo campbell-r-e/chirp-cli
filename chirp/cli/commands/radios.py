@@ -17,7 +17,7 @@
 
 from chirp import directory
 from chirp.cli import radio_io
-from chirp.cli.output import CliError, EXIT_HARDWARE
+from chirp.cli.output import CliError
 
 
 def register(sub):
@@ -57,10 +57,10 @@ def cmd_detect(args):
         raise CliError(
             "%s does not support serial detection (use it directly with "
             "`download`/`program`)" % args.radio,
-            code="hardware", exit_code=EXIT_HARDWARE)
+            code="hardware")
     except Exception as e:
         raise CliError("could not detect radio: %s" % e,
-                       code="hardware", exit_code=EXIT_HARDWARE)
+                       code="hardware")
     finally:
         try:
             s.close()
