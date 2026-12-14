@@ -154,3 +154,145 @@ class TestCliProgram(base.BaseTest):
                  "--confirm"], dst)
         self.assertEqual(cm.exception.exit_code, EXIT_USAGE)
         self.assertNotIn('sync_out', self.calls)
+
+    # ---- audit fixes ------------------------------------------------------
+    def _run_real(self, argv, **kw):
+        """Run program on the real image (no mocks of the radio)."""
+        args = self.parser.parse_args(["--json", "program", *argv])
+        return args.func(args)
+
+    def test_default_backup_name_is_unique_and_never_overwritten(self):
+        prop = self._proposed(146520000)
+        os.chdir(self.tempdir)
+        self.addCleanup(os.chdir, os.getcwd())
+        t1 = mock.patch.object(program.radio_io, 'backup_timestamp',
+                               return_value='2026-12-14T100000Z')
+        t2 = mock.patch.object(program.radio_io, 'backup_timestamp',
+                               return_value='2026-12-14T100001Z')
+        with t1:
+            d1 = self._run_real([self.img, prop, "--confirm"])
+        self.assertNotIn("now", d1["backup"])
+        self.assertEqual(d1["backup_source"], "input_image")
+        with open(d1["backup"], 'rb') as f:
+            first = f.read()
+        with t2:
+            d2 = self._run_real([self.img, prop, "--confirm"])
+        self.assertNotEqual(d1["backup"], d2["backup"])
+        with open(d1["backup"], 'rb') as f:
+            self.assertEqual(f.read(), first)
+        # Same second again: the existing file must be refused, not replaced.
+        with t2:
+            with self.assertRaises(CliError) as cm:
+                self._run_real([self.img, prop, "--confirm"])
+        self.assertEqual(cm.exception.exit_code, EXIT_USAGE)
+
+    def test_default_when_is_real_utc_time(self):
+        stamp = program.radio_io.backup_timestamp()
+        self.assertRegex(stamp, r'^\d{4}-\d\d-\d\dT\d{6}Z$')
+
+    def test_existing_explicit_backup_refused_before_write(self):
+        dst = self._recording_dst()
+        bkp = os.path.join(self.tempdir, 'exists.img')
+        with open(bkp, 'wb') as f:
+            f.write(b'keep me')
+        with self.assertRaises(CliError) as cm:
+            self._run([self.img, self._proposed(146520000), "--confirm",
+                       "--backup", bkp], dst)
+        self.assertEqual(cm.exception.exit_code, EXIT_USAGE)
+        self.assertNotIn('set_memory', self.calls)
+        with open(bkp, 'rb') as f:
+            self.assertEqual(f.read(), b'keep me')
+
+    def test_hardware_backup_is_labeled_input_image(self):
+        dst = self._recording_dst()
+        dst.set_pipe = lambda *a, **k: None
+        data = self._run_hw(
+            [self.img, self._proposed(146520000), "--radio", MODEL,
+             "--port", "/dev/null", "--confirm",
+             "--backup", os.path.join(self.tempdir, 'b.img')], dst)
+        self.assertEqual(data["backup_source"], "input_image")
+        self.assertIn("not a fresh read", data["backup_note"])
+
+    def test_diff_reports_unreadable_slots_separately(self):
+        dst = self._recording_dst()
+        real = dst.get_memory
+
+        def flaky(n):
+            if n == 1:
+                raise IndexError(n)
+            return real(n)
+        dst.get_memory = flaky
+        plan = []
+        for n in (0, 1):
+            m = chirp_common.Memory()
+            m.number = n
+            m.freq = 146520000
+            plan.append(m)
+        diff = program._diff(dst, plan)
+        self.assertEqual(diff["unreadable"], [1])
+        self.assertNotIn(1, diff["added"])
+
+    def test_diff_does_not_swallow_unexpected_errors(self):
+        dst = self._recording_dst()
+        dst.get_memory = mock.Mock(side_effect=RuntimeError("driver bug"))
+        m = chirp_common.Memory()
+        m.number = 0
+        with self.assertRaises(RuntimeError):
+            program._diff(dst, [m])
+
+    def test_non_clone_radio_with_port_is_refused(self):
+        dst = self._recording_dst()
+        with mock.patch.object(program.radio_io, 'resolve_radio_class',
+                               return_value=chirp_common.FileBackedRadio):
+            with self.assertRaises(CliError) as cm:
+                self._run_hw([self.img, self._proposed(146520000),
+                              "--radio", MODEL, "--port", "/dev/null",
+                              "--confirm"], dst)
+        self.assertEqual(cm.exception.code, "hardware")
+        self.assertNotIn('set_memory', self.calls)
+
+    def test_write_failure_reports_backup_and_closes_port(self):
+        dst = self._recording_dst()
+        dst.set_pipe = lambda *a, **k: None
+        dst.sync_out = mock.Mock(side_effect=RuntimeError("link dropped"))
+        pipe = mock.MagicMock(name='serial')
+        bkp = os.path.join(self.tempdir, 'b.img')
+        args = self.parser.parse_args(
+            ["--json", "program", self.img, self._proposed(146520000),
+             "--radio", MODEL, "--port", "/dev/null", "--confirm",
+             "--backup", bkp])
+        with mock.patch.object(program.radio_io, 'radio_from_image',
+                               return_value=dst), \
+             mock.patch.object(program.radio_io, 'open_serial',
+                               return_value=pipe):
+            with self.assertRaises(CliError) as cm:
+                args.func(args)
+        self.assertEqual(cm.exception.details[0]["backup"], bkp)
+        pipe.close.assert_called_once()
+
+    def test_offline_confirm_saves_image_atomically(self):
+        prop = self._proposed(146520000)
+        data = self._run_real([self.img, prop, "--confirm", "--backup",
+                               os.path.join(self.tempdir, 'b.img')])
+        self.assertEqual(data["written"], 1)
+        mem = directory.get_radio_by_image(self.img).get_memory(0)
+        self.assertEqual(mem.freq, 146520000)
+        self.assertEqual(
+            [f for f in os.listdir(self.tempdir) if f.endswith('.tmp')], [])
+
+
+class TestMainRendering(base.BaseTest):
+    def test_render_failure_after_success_is_not_a_command_failure(self):
+        from chirp.cli.commands import radios
+        with mock.patch.object(app.output.Emitter, 'ok',
+                               side_effect=ValueError("cannot render")), \
+             mock.patch.object(radios, 'cmd_list', create=True):
+            parser = app.build_parser()
+            args = parser.parse_args(["--json", "radios", "list"])
+            handler = mock.Mock(return_value={"x": 1})
+            args.func = handler
+            with mock.patch.object(app, 'build_parser') as bp:
+                bp.return_value.parse_args.return_value = args
+                rc = app.main(["--json", "radios", "list"])
+        handler.assert_called_once()
+        self.assertEqual(rc, 0)

@@ -28,8 +28,8 @@ Every `--json` command prints **exactly one** JSON object on stdout:
 |------|----------|---------|
 | 0 | EXIT_OK | success |
 | 2 | EXIT_USAGE | bad arguments (argparse also uses 2) |
-| 3 | EXIT_VALIDATION | a channel failed the safety gate |
-| 4 | EXIT_HARDWARE | serial / radio I/O error |
+| 3 | EXIT_VALIDATION | a channel failed the safety gate, or `config set` rejected a value |
+| 4 | EXIT_HARDWARE | serial / radio I/O error, or saving an image/backup file failed |
 | 5 | EXIT_NETWORK | query / source failure |
 | 6 | EXIT_NOTFOUND | unknown model, missing file, unknown stock config |
 
@@ -55,7 +55,7 @@ support serial detection (exit 4 if not).
 ## download
 
 **`download --radio MODEL --port PORT -o OUT.img`** — clone the radio's image
-to a file (a backup). `data`: `{ "model", "output", "memory_bounds": [lo,hi] }`.
+to a file (a backup). Refuses (exit 2) to overwrite an existing `OUT.img`. `data`: `{ "model", "output", "memory_bounds": [lo,hi] }`.
 Exit 4 on serial errors; exit 6 for an unknown model.
 
 ## upload (advanced)
@@ -63,7 +63,8 @@ Exit 4 on serial errors; exit 6 for an unknown model.
 **`upload --radio MODEL --port PORT -i IMG [--confirm]`** — push a whole raw
 `.img` to the radio, **bypassing the per-channel safety gate**. Prefer
 `program` for channel edits; use `upload` only to restore a known-good backup.
-Dry-run without `--confirm`.
+Dry-run without `--confirm`. The image is loaded and checked against `--radio`
+before the port is opened; a mismatched image is refused (exit 2).
 
 ## query repeaterbook
 
@@ -127,8 +128,9 @@ config to a CSV. `data`: `{ "output", "stock", "count" }`. Unknown → exit 6.
 
 - `CURRENT` — a radio `.img` (offline dry-run / offline write target).
 - `PROPOSED` — the channel list CSV to program.
-- With `--radio MODEL --port PORT`: hardware write. `sync_in()` reads the
-  current image, then (on `--confirm`) `sync_out()` pushes it back.
+- With `--radio MODEL --port PORT`: hardware write. The radio is **not** read;
+  `CURRENT` is the base image, and on `--confirm` only `sync_out()` runs. The
+  radio must be a clone-mode radio and `CURRENT` must be an image of that model.
 - Without `--port`: offline; dry-run against `CURRENT`, or (on `--confirm`)
   writes the changes back into the `CURRENT` image file.
 
@@ -139,12 +141,16 @@ Behavior:
 2. Dry-run is the default. Without `--confirm`, returns
    `{ "dry_run": true, "would_write", "diff", "note" }`.
 3. `diff` = `{ "added": [nums], "changed": [nums], "unchanged": [nums],
-   "removed": [] }`. `program` only writes the proposed channels; it never
+   "removed": [], "unreadable": [nums] }`. `unreadable` lists slots the
+   destination could not read; they are never counted as `added`. `program` only writes the proposed channels; it never
    silently erases others (`removed` is always empty).
 4. On `--confirm`: backs up the destination's current state (`save_mmap`)
-   **before** the first write, unless `--no-backup`. `--backup PATH` sets the
-   filename; `--when` makes the default name reproducible. Returns
-   `{ "written", "backup", "diff" }`.
+   **before** the first write, unless `--no-backup`. The backup is a copy of the
+   `CURRENT` image you supplied, **not a fresh read of the radio**. `--backup
+   PATH` sets the filename; the default name carries the current UTC time, and
+   `--when` overrides it for reproducible runs. An existing backup file is never
+   overwritten (exit 2). Returns `{ "written", "backup", "backup_source":
+   "input_image", "backup_note", "diff" }`.
 
 Exit 3 = a rejected channel · exit 4 = serial/write failure · exit 6 = unknown
 model.

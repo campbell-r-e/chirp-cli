@@ -19,13 +19,16 @@ Central place to open radios from an image, a serial port, or a CSV, reusing
 the exact serial pattern from ``chirp/cli/main.py``.
 """
 
+import datetime
 import logging
 import os
+import tempfile
 
 import serial
 
-from chirp import directory, chirp_common
-from chirp.cli.output import CliError, EXIT_NOTFOUND, EXIT_HARDWARE
+from chirp import directory, chirp_common, errors
+from chirp.cli.output import (
+    CliError, EXIT_NOTFOUND, EXIT_HARDWARE, EXIT_USAGE)
 
 LOG = logging.getLogger("warble.radio_io")
 
@@ -77,7 +80,11 @@ def radio_from_image(path):
     if not os.path.exists(path):
         raise CliError("image file %r does not exist" % path,
                        code="not_found", exit_code=EXIT_NOTFOUND)
-    return directory.get_radio_by_image(path)
+    try:
+        return directory.get_radio_by_image(path)
+    except (errors.ImageDetectFailed, errors.InvalidDataError) as e:
+        raise CliError("%r is not a recognized radio image: %s" % (path, e),
+                       code="usage", exit_code=EXIT_USAGE)
 
 
 def radio_from_csv(path):
@@ -86,7 +93,12 @@ def radio_from_csv(path):
         raise CliError("CSV file %r does not exist" % path,
                        code="not_found", exit_code=EXIT_NOTFOUND)
     from chirp.drivers import generic_csv
-    return generic_csv.CSVRadio(path)
+    try:
+        return generic_csv.CSVRadio(path)
+    except (errors.InvalidDataError, errors.ImageDetectFailed,
+            UnicodeDecodeError) as e:
+        raise CliError("%r is not a valid channel CSV: %s" % (path, e),
+                       code="usage", exit_code=EXIT_USAGE)
 
 
 def download_image(model, port, dest_path, status_fn=None):
@@ -95,23 +107,120 @@ def download_image(model, port, dest_path, status_fn=None):
     if not issubclass(rclass, chirp_common.CloneModeRadio):
         raise CliError("%s is not a clone-mode radio" % model,
                        code="hardware", exit_code=EXIT_HARDWARE)
-    radio = rclass(open_serial(port, rclass.BAUD_RATE))
-    if status_fn:
-        radio.status_fn = status_fn
+    # Refuse before touching the port: a download must never replace an
+    # existing file (it may be the only restore point).
+    require_new_file(dest_path)
+    pipe = open_serial(port, rclass.BAUD_RATE)
     try:
-        radio.sync_in()
-        radio.save_mmap(dest_path)
-    except Exception as e:
-        raise CliError("download failed: %s" % e,
-                       code="hardware", exit_code=EXIT_HARDWARE)
+        radio = rclass(pipe)
+        if status_fn:
+            radio.status_fn = status_fn
+        try:
+            radio.sync_in()
+            radio.save_mmap(dest_path)
+        except Exception as e:
+            raise CliError("download failed: %s" % e,
+                           code="hardware", exit_code=EXIT_HARDWARE)
+    finally:
+        close_serial(pipe)
     return radio
+
+
+def close_serial(pipe):
+    """Close a serial pipe, ignoring errors from an already-dead port."""
+    try:
+        pipe.close()
+    except Exception as e:
+        LOG.debug("error closing serial port: %s", e)
+
+
+def require_new_file(path):
+    """Refuse to overwrite an existing file (backups are restore points)."""
+    if os.path.lexists(path):
+        raise CliError(
+            "refusing to overwrite existing file %r; choose a new name" % path,
+            code="usage", exit_code=EXIT_USAGE,
+            details=[{"path": path}])
+
+
+def require_image_matches(rclass, image_path):
+    """Load ``image_path`` and verify it belongs to the radio ``rclass``.
+
+    Returns the loaded radio. A mismatched image would push the wrong (and
+    possibly out-of-band) memory layout to the radio, so callers must do this
+    before opening a serial port.
+    """
+    radio = radio_from_image(image_path)
+    if not isinstance(radio, rclass):
+        raise CliError(
+            "image is %s, not the requested radio %s" % (
+                radio.__class__.__name__, rclass.__name__),
+            code="usage", exit_code=EXIT_USAGE)
+    return radio
+
+
+def save_image_atomic(radio, path, overwrite=True):
+    """Save ``radio`` to ``path`` without ever truncating the original.
+
+    Writes a temp file in the same directory, fsyncs it, then moves it into
+    place, so a failure leaves the old image intact. A symlinked ``path`` is
+    written through to its target. With ``overwrite=False`` (backups), an
+    existing ``path`` is never replaced, even if it appears after a
+    :func:`require_new_file` check.
+    """
+    path = os.path.realpath(path)
+    directory_name = os.path.dirname(path)
+    fd, tmp = tempfile.mkstemp(prefix=".warble-", suffix=".tmp",
+                               dir=directory_name)
+    os.close(fd)
+    try:
+        radio.save_mmap(tmp)
+        # Windows refuses fsync on a read-only handle, so open for update.
+        with open(tmp, "r+b") as f:
+            os.fsync(f.fileno())
+        if overwrite:
+            if os.path.exists(path):
+                os.chmod(tmp, os.stat(path).st_mode & 0o7777)
+            os.replace(tmp, path)
+        else:
+            _place_new_file(tmp, path)
+    except CliError:
+        raise
+    except Exception as e:
+        raise CliError("cannot save image %r (original left intact): %s" % (
+            path, e), code="hardware", exit_code=EXIT_HARDWARE)
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+
+
+def _place_new_file(tmp, path):
+    """Move ``tmp`` to ``path`` only if ``path`` does not exist yet."""
+    try:
+        # A hard link fails atomically if the name is already taken.
+        os.link(tmp, path)
+    except FileExistsError:
+        require_new_file(path)
+        raise
+    except OSError:
+        # Filesystems without hard links (e.g. FAT): check, then rename.
+        require_new_file(path)
+        os.replace(tmp, path)
+
+
+def backup_timestamp(now=None):
+    """Filename-safe UTC timestamp to the second, e.g. 2026-12-14T153000Z."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    return now.strftime("%Y-%m-%dT%H%M%SZ")
 
 
 def backup_name(model, when_iso):
     """Build a deterministic backup filename.
 
-    ``when_iso`` is passed in (not read from the clock) so workflow runs are
-    reproducible.
+    ``when_iso`` is passed in (not read from the clock here) so workflow runs
+    are reproducible; callers default it to :func:`backup_timestamp`.
     """
     safe = model.replace("/", "_").replace(" ", "_")
     return "warble-backup-%s-%s.img" % (safe, when_iso.replace(":", ""))

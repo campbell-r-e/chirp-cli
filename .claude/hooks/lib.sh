@@ -1,5 +1,17 @@
 # Shared helpers for the validation hooks. Sourced, not executed.
 
+# The hooks parse their JSON input with jq. Without it every hook would exit 0
+# silently and everyone would believe they are covered, so say so once on
+# stderr (non-blocking: the hooks still fail open).
+if ! command -v jq >/dev/null 2>&1; then
+    _jq_stamp="${TMPDIR:-/tmp}/warble-hookwarn-nojq"
+    if [ ! -e "$_jq_stamp" ]; then
+        : >"$_jq_stamp" 2>/dev/null || true
+        echo "warble hooks: jq is not installed, so the validation hooks are DISABLED" >&2
+    fi
+    unset _jq_stamp
+fi
+
 # Warn once per session that a check is being skipped.
 #
 # These hooks fail OPEN: a missing tox environment must not block writes, or a

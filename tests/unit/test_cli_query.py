@@ -79,3 +79,17 @@ class TestCliQuery(base.BaseTest):
         with self.assertRaises(CliError) as cm:
             args.func(args)
         self.assertEqual(cm.exception.exit_code, EXIT_NOTFOUND)
+
+
+class TestCachedDerivation(base.BaseTest):
+    def test_zero_coordinates_count_as_supplied(self):
+        from chirp.services import query as svc
+        with mock.patch.object(svc, 'build_repeaterbook_params') as bp, \
+             mock.patch.object(svc, 'validate_geo'), \
+             mock.patch.object(svc, 'validate_place'):
+            bp.side_effect = RuntimeError("stop")
+            with self.assertRaises(RuntimeError):
+                svc.repeaterbook_to_csv(
+                    country="United States", state="X", output="x.csv",
+                    lat=0.0, lon=0.0, dist=0.0)
+            self.assertIs(bp.call_args.kwargs["cached"], True)
