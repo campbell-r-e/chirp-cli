@@ -39,3 +39,14 @@ chirp/share/chirp-logo.png
 chirp/share/plus-icon.png
 chirp/share/welcome_screen*.png
 chirp/share/welcome_screen*.xcf
+
+# Upstream root files that brand the project as CHIRP or document tools
+# warble does not ship (the chirpc launcher, rpttool, bdist_rpm metadata).
+# Licensing and attribution stay in COPYING and NOTICE.
+INSTALL
+chirpc
+README.chirpc
+README.developers
+README.rpttool
+rpttool
+setup.cfg

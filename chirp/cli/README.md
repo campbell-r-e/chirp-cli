@@ -23,7 +23,7 @@ $ warble --help
 | `--version` | Print the warble version |
 | `--help` | Usage for any command or subcommand |
 
-The standard logging flags (`--verbose`, `--debug-log`, …) are also
+The standard logging flags (`-q`, `-v`, `--log FILE`, `--log-level LEVEL`) are also
 accepted.
 
 ## Output contract

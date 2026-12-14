@@ -43,3 +43,5 @@ result/
 # for nvim editor
 .nvim.lua
 .DS_Store
+
+.mypy_cache/

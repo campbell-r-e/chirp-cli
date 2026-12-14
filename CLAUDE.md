@@ -7,8 +7,9 @@ branded **warble** (`warble`). Upstream CHIRP is a
 GUI-first radio programming tool; this fork's reason for existing is the CLI layer on top
 of it.
 
-Do not confuse `warble` with **`chirpc`** — that's upstream's older flag-based script
-(`chirp/cli/main.py`), which this fork leaves untouched.
+Do not confuse `warble` with upstream's older flag-based script, **`chirp/cli/main.py`**
+(`chirpc` upstream). This fork leaves the module untouched but does not install it as a
+command, and its `chirpc` launcher is on the drop list.
 
 Remotes:
 
@@ -153,7 +154,6 @@ every edit to an upstream file is a conflict on the next upstream sync.
 
 **Upstream's (do not modify):**
 
-- `chirpc` — a 6-line launcher that calls `chirp.cli.main`. Not where code goes.
 - `chirp/cli/main.py`, `chirp/cli/experttune.py`, `chirp/cli/__init__.py`
 - The rest of the `chirp/` tree — drivers, `chirp_common.py`, bandplans
 
