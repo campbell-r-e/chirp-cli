@@ -28,8 +28,8 @@ Every `--json` command prints **exactly one** JSON object on stdout:
 |------|----------|---------|
 | 0 | EXIT_OK | success |
 | 2 | EXIT_USAGE | bad arguments (argparse also uses 2) |
-| 3 | EXIT_VALIDATION | a channel failed the safety gate |
-| 4 | EXIT_HARDWARE | serial / radio I/O error |
+| 3 | EXIT_VALIDATION | a channel failed the safety gate, or `config set` rejected a value |
+| 4 | EXIT_HARDWARE | serial / radio I/O error, or saving an image/backup file failed |
 | 5 | EXIT_NETWORK | query / source failure |
 | 6 | EXIT_NOTFOUND | unknown model, missing file, unknown stock config |
 

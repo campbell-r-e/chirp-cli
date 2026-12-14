@@ -174,6 +174,60 @@ class TestRadioIoHelpers(base.BaseTest):
             self.assertEqual(f.read(), b'new')
         self.assertEqual(os.listdir(self.tempdir), ['a.img'])
 
+    def _writer(self, data):
+        radio = mock.Mock()
+
+        def save(p):
+            with open(p, 'wb') as f:
+                f.write(data)
+        radio.save_mmap.side_effect = save
+        return radio
+
+    def test_save_image_atomic_writes_through_symlink(self):
+        real_dir = os.path.join(self.tempdir, 'real')
+        os.mkdir(real_dir)
+        real = os.path.join(real_dir, 'a.img')
+        with open(real, 'wb') as f:
+            f.write(b'original')
+        link = os.path.join(self.tempdir, 'link.img')
+        os.symlink(real, link)
+        radio_io.save_image_atomic(self._writer(b'new'), link)
+        self.assertTrue(os.path.islink(link))
+        with open(real, 'rb') as f:
+            self.assertEqual(f.read(), b'new')
+        self.assertEqual(sorted(os.listdir(real_dir)), ['a.img'])
+
+    def test_save_image_atomic_no_overwrite_creates_new_file(self):
+        path = os.path.join(self.tempdir, 'backup.img')
+        radio_io.save_image_atomic(self._writer(b'snap'), path,
+                                   overwrite=False)
+        with open(path, 'rb') as f:
+            self.assertEqual(f.read(), b'snap')
+        self.assertEqual(os.listdir(self.tempdir), ['backup.img'])
+
+    def test_save_image_atomic_no_overwrite_keeps_existing(self):
+        # The file can appear after require_new_file was checked; the
+        # backup must still never replace it.
+        path = os.path.join(self.tempdir, 'backup.img')
+        with open(path, 'wb') as f:
+            f.write(b'restore point')
+        with self.assertRaises(CliError) as cm:
+            radio_io.save_image_atomic(self._writer(b'other'), path,
+                                       overwrite=False)
+        self.assertEqual(cm.exception.exit_code, EXIT_USAGE)
+        with open(path, 'rb') as f:
+            self.assertEqual(f.read(), b'restore point')
+        self.assertEqual(os.listdir(self.tempdir), ['backup.img'])
+
+    def test_save_image_atomic_no_overwrite_without_hard_links(self):
+        path = os.path.join(self.tempdir, 'backup.img')
+        with mock.patch('os.link', side_effect=OSError("no hard links")):
+            radio_io.save_image_atomic(self._writer(b'snap'), path,
+                                       overwrite=False)
+        with open(path, 'rb') as f:
+            self.assertEqual(f.read(), b'snap')
+        self.assertEqual(os.listdir(self.tempdir), ['backup.img'])
+
     def test_garbage_image_and_csv_are_usage_errors(self):
         bad = os.path.join(self.tempdir, 'garbage.img')
         with open(bad, 'wb') as f:

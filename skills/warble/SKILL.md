@@ -109,8 +109,8 @@ Failure: `{"status":"error","command":"...","error":{"code":"...",
 |------|---------|-----------|
 | 0 | ok | continue |
 | 2 | usage/bad args | fix the command; don't retry blindly |
-| 3 | validation — a channel failed the safety gate | inspect `details`, fix channels, never force |
-| 4 | hardware / serial I/O | check port, cable, radio power; ask the user |
+| 3 | validation — a channel failed the safety gate, or `config set` rejected a value | inspect `details`, fix the channel or value, never force |
+| 4 | hardware / I/O — serial or radio I/O, or saving an image/backup file failed (disk full, permissions) | read `message`: check port, cable, radio power, or disk space; ask the user |
 | 5 | network / query | retry or narrow the query; the DB may be empty for that state |
 | 6 | not found — unknown model, missing file, unknown stock | correct the name/path |
 

@@ -159,30 +159,55 @@ def require_image_matches(rclass, image_path):
     return radio
 
 
-def save_image_atomic(radio, path):
+def save_image_atomic(radio, path, overwrite=True):
     """Save ``radio`` to ``path`` without ever truncating the original.
 
-    Writes a temp file in the same directory, fsyncs it, then ``os.replace``s
-    it over ``path``, so a failure leaves the old image intact.
+    Writes a temp file in the same directory, fsyncs it, then moves it into
+    place, so a failure leaves the old image intact. A symlinked ``path`` is
+    written through to its target. With ``overwrite=False`` (backups), an
+    existing ``path`` is never replaced, even if it appears after a
+    :func:`require_new_file` check.
     """
-    directory_name = os.path.dirname(os.path.abspath(path))
+    path = os.path.realpath(path)
+    directory_name = os.path.dirname(path)
     fd, tmp = tempfile.mkstemp(prefix=".warble-", suffix=".tmp",
                                dir=directory_name)
     os.close(fd)
     try:
         radio.save_mmap(tmp)
-        with open(tmp, "rb") as f:
+        # Windows refuses fsync on a read-only handle, so open for update.
+        with open(tmp, "r+b") as f:
             os.fsync(f.fileno())
-        if os.path.exists(path):
-            os.chmod(tmp, os.stat(path).st_mode & 0o7777)
-        os.replace(tmp, path)
+        if overwrite:
+            if os.path.exists(path):
+                os.chmod(tmp, os.stat(path).st_mode & 0o7777)
+            os.replace(tmp, path)
+        else:
+            _place_new_file(tmp, path)
+    except CliError:
+        raise
     except Exception as e:
+        raise CliError("cannot save image %r (original left intact): %s" % (
+            path, e), code="hardware", exit_code=EXIT_HARDWARE)
+    finally:
         try:
             os.unlink(tmp)
         except OSError:
             pass
-        raise CliError("cannot save image %r (original left intact): %s" % (
-            path, e), code="hardware", exit_code=EXIT_HARDWARE)
+
+
+def _place_new_file(tmp, path):
+    """Move ``tmp`` to ``path`` only if ``path`` does not exist yet."""
+    try:
+        # A hard link fails atomically if the name is already taken.
+        os.link(tmp, path)
+    except FileExistsError:
+        require_new_file(path)
+        raise
+    except OSError:
+        # Filesystems without hard links (e.g. FAT): check, then rename.
+        require_new_file(path)
+        os.replace(tmp, path)
 
 
 def backup_timestamp(now=None):

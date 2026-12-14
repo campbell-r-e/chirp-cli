@@ -52,8 +52,8 @@ Failure:
 | 0 | Success |
 | 1 | Generic / internal error |
 | 2 | Usage error (bad arguments) |
-| 3 | Validation — a channel failed the safety gate |
-| 4 | Hardware — serial or radio I/O failure |
+| 3 | Validation — a channel failed the safety gate, or `config set` rejected a value |
+| 4 | Hardware — serial or radio I/O failure, or saving an image/backup file failed |
 | 5 | Network — a query source failed |
 | 6 | Not found — unknown model, missing file, unknown stock config |
 

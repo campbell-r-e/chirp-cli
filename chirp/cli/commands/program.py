@@ -147,10 +147,11 @@ def cmd_program(args):
             label, args.when or radio_io.backup_timestamp())
         radio_io.require_new_file(backup)
         try:
-            dst.save_mmap(backup)
-        except Exception as e:
-            raise CliError("backup failed, aborting before write: %s" % e,
-                           code="hardware", exit_code=EXIT_HARDWARE)
+            radio_io.save_image_atomic(dst, backup, overwrite=False)
+        except CliError as e:
+            raise CliError("backup failed, aborting before write: %s"
+                           % e.message, code=e.code,
+                           exit_code=e.exit_code, details=e.details)
 
     details = [{"backup": backup, "radio": label, "port": args.port}]
     try:
