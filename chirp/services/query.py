@@ -37,13 +37,6 @@ below it import any UI code.
 * country must be in :data:`chirp.sources.repeaterbook.COUNTRIES`; where
   RepeaterBook enumerates a country's states, the state must be in
   :data:`chirp.sources.repeaterbook.STATES`
-
-These bounds were previously duplicated in the wxPython dialog's
-``LatValidator`` / ``LonValidator`` / ``DistValidator``
-(``chirp/wxui/query_sources.py``), which older design docs cite as the
-source of truth. That file was deleted when the GUI was removed; the values
-are restated here so the rules are not documented only by a dangling
-reference.
 """
 
 from chirp import chirp_common
