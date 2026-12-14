@@ -15,7 +15,7 @@ Read these, in order:
 3. `chirp/import_logic.py` — `import_mem()` and `DestNotCompatible`. The validation gate:
    it coerces a source channel toward the destination radio and validates it against that
    radio's real band/mode/tone/duplex limits. This is the FCC-safety property, and it is
-   the thing upstream's `chirpc` skips. **Upstream's file — do not modify it.**
+   the thing a raw image upload skips. **Upstream's file — do not modify it.**
 4. `chirp/cli/radio_io.py` — how a destination gets opened (`radio_from_image`,
    `radio_from_csv`, `open_serial`, `download_image`) and how a backup filename is built
    (`backup_name`).

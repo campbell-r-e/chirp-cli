@@ -18,7 +18,7 @@ import time
 import struct
 import logging
 
-from chirp import chirp_common, directory, memmap
+from chirp import chirp_common, directory, kenwood_tone, memmap
 from chirp import bitwise, errors, util
 from chirp.settings import RadioSettingGroup, RadioSetting, \
     RadioSettingValueBoolean, RadioSettingValueList, \
@@ -27,6 +27,14 @@ from chirp.settings import RadioSettingGroup, RadioSetting, \
 
 LOG = logging.getLogger(__name__)
 
+# The channel flags differ between the radios using this memory map, so the
+# first flag byte is substituted into the format below by each driver.
+FLAGS_TDQ8A = """u8 unknown1:2,
+     dtmf:1,          // DTMF
+     unknown2:1,
+     bcl:1,           // Busy Channel Lockout
+     unknown3:3"""
+
 MEM_FORMAT = """
 #seekto 0x0010;
 struct {
@@ -34,11 +42,7 @@ struct {
   lbcd txfreq[4];
   ul16 rxtone;
   ul16 txtone;
-  u8 unknown1:2,
-     dtmf:1,          // DTMF
-     unknown2:1,
-     bcl:1,           // Busy Channel Lockout
-     unknown3:3;
+  %s;
   u8 unknown4:1,
      scan:1,          // Scan Add
      highpower:1,     // TX Power Level
@@ -138,7 +142,7 @@ struct {
 # #### MAGICS #########################################################
 
 # TDXone TD-Q8A magic string
-MSTRING_TDQ8A = "\x02PYNCRAM"
+MSTRING_TDQ8A = b"\x02PYNCRAM"
 
 LIST_DTMF = ["QT", "QT+DTMF"]
 LIST_VOICE = ["Off", "Chinese", "English"]
@@ -183,7 +187,7 @@ VALID_BANDS = [(136000000, 174000000),
 
 def _rawrecv(radio, amount):
     """Raw read from the radio device"""
-    data = ""
+    data = b""
     try:
         data = radio.pipe.read(amount)
     except:
@@ -207,9 +211,9 @@ def _rawsend(radio, data):
         raise errors.RadioError("Error sending data to radio")
 
 
-def _make_frame(cmd, addr, length, data=""):
+def _make_frame(cmd, addr, length, data=b""):
     """Pack the info in the header format"""
-    frame = struct.pack(">BHB", ord(cmd), addr, length)
+    frame = struct.pack(">cHB", cmd, addr, length)
     # add the data if set
     if len(data) != 0:
         frame += data
@@ -249,17 +253,17 @@ def _do_ident(radio, magic):
     ack = _rawrecv(radio, 1)
     if not ack:
         raise errors.RadioNoResponse()
-    if ack != "\x06":
+    if ack != b"\x06":
         LOG.debug(repr(ack))
         raise errors.RadioError("Unexpected response from radio")
 
-    _rawsend(radio, "\x02")
+    _rawsend(radio, b"\x02")
 
     # Ok, get the response
     ident = _rawrecv(radio, radio._magic_response_length)
 
     # check if response is OK
-    if not ident.startswith("P3107"):
+    if not ident.startswith(b"P3107"):
         # bad response
         msg = "Unexpected response, got this:"
         msg += util.hexprint(ident)
@@ -270,9 +274,9 @@ def _do_ident(radio, magic):
     LOG.info("Valid response, got this:")
     LOG.debug(util.hexprint(ident))
 
-    _rawsend(radio, "\x06")
+    _rawsend(radio, b"\x06")
     ack = _rawrecv(radio, 1)
-    if ack != "\x06":
+    if ack != b"\x06":
         if ack:
             LOG.debug(repr(ack))
         raise errors.RadioError("Radio refused clone")
@@ -307,9 +311,9 @@ def _download(radio):
     status.msg = "Cloning from radio..."
     radio.status_fn(status)
 
-    data = ""
+    data = bytearray()
     for addr in range(0, radio._mem_size, radio._recv_block_size):
-        frame = _make_frame("R", addr, radio._recv_block_size)
+        frame = _make_frame(b"R", addr, radio._recv_block_size)
         # DEBUG
         LOG.info("Request sent:")
         LOG.debug(util.hexprint(frame))
@@ -322,24 +326,24 @@ def _download(radio):
 
         time.sleep(0.05)
 
-        _rawsend(radio, "\x06")
+        _rawsend(radio, b"\x06")
 
         ack = _rawrecv(radio, 1)
-        if ack != "\x06":
+        if ack != b"\x06":
             raise errors.RadioError(
                 "Radio refused to send block 0x%04x" % addr)
 
         # aggregate the data
-        data += d
+        data.extend(d)
 
         # UI Update
         status.cur = addr / radio._recv_block_size
         status.msg = "Cloning from radio..."
         radio.status_fn(status)
 
-    data += radio.MODEL.ljust(8)
+    data.extend(radio.MODEL.encode("ascii").ljust(8, b" "))
 
-    return data
+    return bytes(data)
 
 
 def _upload(radio):
@@ -348,7 +352,7 @@ def _upload(radio):
     _ident_radio(radio)
 
     addr = 0x0f80
-    frame = _make_frame("R", addr, radio._recv_block_size)
+    frame = _make_frame(b"R", addr, radio._recv_block_size)
     # DEBUG
     LOG.info("Request sent:")
     LOG.debug(util.hexprint(frame))
@@ -361,10 +365,10 @@ def _upload(radio):
 
     time.sleep(0.05)
 
-    _rawsend(radio, "\x06")
+    _rawsend(radio, b"\x06")
 
     ack = _rawrecv(radio, 1)
-    if ack != "\x06":
+    if ack != b"\x06":
         raise errors.RadioError(
             "Radio refused to send block 0x%04x" % addr)
 
@@ -383,13 +387,13 @@ def _upload(radio):
             # sending the data
             data = radio.get_mmap()[addr:addr + radio._send_block_size]
 
-            frame = _make_frame("W", addr, radio._send_block_size, data)
+            frame = _make_frame(b"W", addr, radio._send_block_size, data)
 
             _rawsend(radio, frame)
 
             # receiving the response
             ack = _rawrecv(radio, 1)
-            if ack != "\x06":
+            if ack != b"\x06":
                 msg = "Bad ack writing block 0x%04x" % addr
                 raise errors.RadioError(msg)
 
@@ -415,7 +419,7 @@ class TDXoneTDQ8A(chirp_common.CloneModeRadio,
     """TDXone TD-Q8A Radio"""
     VENDOR = "TDXone"
     MODEL = "TD-Q8A"
-    NEEDS_COMPAT_SERIAL = True
+    # Presumptively converted to bytes; not tested with a real radio.
 
     _model = b'TD-Q8A'
     _magic = [MSTRING_TDQ8A, MSTRING_TDQ8A, ]
@@ -430,6 +434,21 @@ class TDXoneTDQ8A(chirp_common.CloneModeRadio,
                (0x1010, 0x1810),
                (0x1F10, 0x1F30)]
     _send_block_size = 0x10
+
+    # Substituted into MEM_FORMAT; radios sharing this map differ here
+    MEM_FLAGS = FLAGS_TDQ8A
+    # Value of the first flag byte for a programmed and an empty channel
+    DEFAULT_FLAGS = 0x9f
+    EMPTY_FLAGS = 0xbf
+    # A CTCSS tone is stored as the plain frequency times ten with no flag
+    # bit (the stock codeplugs of the radios using this map have e.g. 0x0375
+    # for 88.5 Hz), so tone_flag must be 0 here - the model's 0x8000 default
+    # is not what these radios use, even though that bit does mean "reverse"
+    # for DCS words.
+    TONE_MODEL = kenwood_tone.KenwoodToneModel(dcs_base=0x2800,
+                                               pol_mask=0x8000,
+                                               tone_init=0x0000,
+                                               tone_flag=0x0000)
 
     @classmethod
     def get_prompts(cls):
@@ -488,7 +507,7 @@ class TDXoneTDQ8A(chirp_common.CloneModeRadio,
 
     def process_mmap(self):
         """Process the mem map into the mem object"""
-        self._memobj = bitwise.parse(MEM_FORMAT, self._mmap)
+        self._memobj = bitwise.parse(MEM_FORMAT % self.MEM_FLAGS, self._mmap)
 
     def sync_in(self):
         """Download from radio"""
@@ -503,7 +522,7 @@ class TDXoneTDQ8A(chirp_common.CloneModeRadio,
             LOG.exception('Unexpected error during download')
             raise errors.RadioError('Unexpected error communicating '
                                     'with the radio')
-        self._mmap = memmap.MemoryMap(data)
+        self._mmap = memmap.MemoryMapBytes(data)
         self.process_mmap()
 
     def sync_out(self):
@@ -520,10 +539,10 @@ class TDXoneTDQ8A(chirp_common.CloneModeRadio,
                                     'with the radio')
 
     def _is_txinh(self, _mem):
-        raw_tx = ""
+        raw_tx = b""
         for i in range(0, 4):
-            raw_tx += _mem.txfreq[i].get_raw(asbytes=False)
-        return raw_tx == "\xFF\xFF\xFF\xFF"
+            raw_tx += _mem.txfreq[i].get_raw()
+        return raw_tx == b"\xFF\xFF\xFF\xFF"
 
     def _get_mem(self, number):
         return self._memobj.memory[number - 1]
@@ -538,7 +557,7 @@ class TDXoneTDQ8A(chirp_common.CloneModeRadio,
         mem = chirp_common.Memory()
         mem.number = number
 
-        if _mem.get_raw(asbytes=False)[0] == "\xff":
+        if _mem.get_raw()[0] == 0xff:
             mem.empty = True
             return mem
 
@@ -573,29 +592,7 @@ class TDXoneTDQ8A(chirp_common.CloneModeRadio,
                     break
             mem.name = mem.name.rstrip()
 
-        if _mem.txtone in [0, 0xFFFF]:
-            txmode = ""
-        elif _mem.txtone >= 0x0258:
-            txmode = "Tone"
-            mem.rtone = int(_mem.txtone) / 10.0
-        else:
-            LOG.warn("Bug: txtone is %04x" % _mem.txtone)
-
-        if _mem.rxtone in [0, 0xFFFF]:
-            rxmode = ""
-        elif _mem.rxtone >= 0x0258:
-            rxmode = "Tone"
-            mem.ctone = int(_mem.rxtone) / 10.0
-        else:
-            LOG.warn("Bug: rxtone is %04x" % _mem.rxtone)
-
-        if txmode == "Tone" and not rxmode:
-            mem.tmode = "Tone"
-        elif txmode == rxmode and txmode == "Tone" and mem.rtone == mem.ctone:
-            mem.tmode = "TSQL"
-        elif rxmode or txmode:
-            mem.tmode = "Cross"
-            mem.cross_mode = "%s->%s" % (txmode, rxmode)
+        self.TONE_MODEL.get_tone(_mem, mem)
 
         if not _mem.scan:
             mem.skip = "S"
@@ -628,11 +625,13 @@ class TDXoneTDQ8A(chirp_common.CloneModeRadio,
         _nam = self._get_nam(mem.number)
 
         if mem.empty:
-            _mem.set_raw("\xff" * 12 + "\xbf" + "\xff" * 3)
-            _nam.set_raw("\xff" * 16)
+            _mem.set_raw(b"\xff" * 12 + bytes([self.EMPTY_FLAGS]) +
+                         b"\xff" * 3)
+            _nam.set_raw(b"\xff" * 16)
             return
 
-        _mem.set_raw("\xff" * 12 + "\x9f" + "\xff" * 3)
+        _mem.set_raw(b"\xff" * 12 + bytes([self.DEFAULT_FLAGS]) +
+                     b"\xff" * 3)
 
         _mem.rxfreq = mem.freq / 10
 
@@ -655,26 +654,7 @@ class TDXoneTDQ8A(chirp_common.CloneModeRadio,
                 except IndexError:
                     _nam.name[i] = 0xFF
 
-        rxmode = txmode = ""
-        if mem.tmode == "Tone":
-            _mem.txtone = int(mem.rtone * 10)
-            _mem.rxtone = 0
-        elif mem.tmode == "TSQL":
-            _mem.txtone = int(mem.ctone * 10)
-            _mem.rxtone = int(mem.ctone * 10)
-        elif mem.tmode == "Cross":
-            txmode, rxmode = mem.cross_mode.split("->", 1)
-            if txmode == "Tone":
-                _mem.txtone = int(mem.rtone * 10)
-            else:
-                _mem.txtone = 0
-            if rxmode == "Tone":
-                _mem.rxtone = int(mem.ctone * 10)
-            else:
-                _mem.rxtone = 0
-        else:
-            _mem.rxtone = 0
-            _mem.txtone = 0
+        self.TONE_MODEL.set_tone(mem, _mem)
 
         _mem.scan = mem.skip != "S"
         _mem.wide = mem.mode == "FM"

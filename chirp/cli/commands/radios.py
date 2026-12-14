@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-"""``chirpcli radios`` -- list supported models; detect a radio's variant."""
+"""``warble radios`` -- list supported models; detect a radio's variant."""
 
 from chirp import directory
 from chirp.cli import radio_io
@@ -28,9 +28,9 @@ def register(sub):
     lp.add_argument("--vendor", help="Filter by vendor/model prefix")
     lp.set_defaults(func=cmd_list, command_path="radios.list")
 
-    # Detection resolves the exact variant within a driver family. CHIRP has
-    # no global "what radio is this" probe; you name the family (--radio) and
-    # its manager class talks to the radio to pin down the exact sub-model.
+    # Detection resolves the exact variant within a driver family. The engine
+    # has no global "what radio is this" probe; you name the family (--radio)
+    # and its manager class talks to the radio to pin down the exact sub-model.
     dp = ps.add_parser(
         "detect",
         help="Resolve the exact variant of a connected radio family")

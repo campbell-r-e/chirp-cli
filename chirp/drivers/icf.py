@@ -434,7 +434,7 @@ def clone_from_radio(radio):
 
 def send_mem_chunk(radio, stream, start, stop, bs=32):
     """Send a single chunk of the radio's memory from @start-@stop"""
-    _mmap = radio.get_mmap().get_byte_compatible()
+    _mmap = radio.get_mmap()
 
     status = chirp_common.Status()
     status.msg = "Cloning to radio"
@@ -660,10 +660,10 @@ def write_file(radio, filename):
     f = open(filename, 'w', newline='\r\n')
 
     model = radio._model
-    mdata = '%02x%02x%02x%02x' % (ord(model[0]),
-                                  ord(model[1]),
-                                  ord(model[2]),
-                                  ord(model[3]))
+    mdata = '%02x%02x%02x%02x' % (util.byte_to_int(model[0]),
+                                  util.byte_to_int(model[1]),
+                                  util.byte_to_int(model[2]),
+                                  util.byte_to_int(model[3]))
     data = radio._mmap.get_packed()
 
     f.write('%s\n' % mdata)
@@ -1014,13 +1014,13 @@ class IcomCloneModeRadio(chirp_common.CloneModeRadio):
                                                             self._icf_data))
             self.process_mmap()
         else:
-            chirp_common.CloneModeRadio.load_mmap(self, filename)
+            super().load_mmap(filename)
 
     def save_mmap(self, filename):
         if filename.lower().endswith('.icf'):
             write_file(self, filename)
         else:
-            chirp_common.CloneModeRadio.save_mmap(self, filename)
+            super().save_mmap(filename)
 
     @classmethod
     def match_model(cls, filedata, filename):

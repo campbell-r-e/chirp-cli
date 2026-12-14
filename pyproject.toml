@@ -5,14 +5,14 @@ build-backend = "setuptools.build_meta"
 [project]
 # Warble -- a friendlier way to program your radio. Product/distribution name
 # only; the importable Python package stays `chirp` (see [tool.setuptools], and
-# docs/rebrand-warble.md for why) so upstream CHIRP driver updates keep merging.
+# docs/rebrand-warble.md for why) so upstream driver updates keep merging.
 name = "warble"
 # Version is derived from git by setuptools-scm (see [tool.setuptools_scm]),
 # so it can never silently go stale the way a hardcoded literal does.
 dynamic = ["version"]
-description = "Warble -- a friendlier way to program your amateur/GMRS radio (a CHIRP fork)"
+description = "Warble -- a friendlier way to program your amateur/GMRS radio"
 requires-python = ">=3.12,<4"
-urls = { Homepage = "https://github.com/campbell-r-e/chirp-cli", "Based on CHIRP" = "https://chirpmyradio.com" }
+urls = { Homepage = "https://github.com/campbell-r-e/chirp-cli" }
 
 # Everything the `warble` CLI / service layer needs. This project is headless:
 # there is no GUI and no wxPython dependency, so `pip install warble` yields a
@@ -24,15 +24,23 @@ dependencies = [
     "suds",
     "lark",
     "Pillow",
+    'pywin32; platform_system=="Windows"',
+]
+
+[project.optional-dependencies]
+test = [
+    # pytest 8 and higher seem to go insanely OOM on the driver tests
+    'pytest<8',
+    'pytest-xdist',
+    'pytest-html',
+    'pytest-split',
+    'pep8',
+    'pyyaml',
+    'ddt',
 ]
 
 [project.scripts]
-# Primary command.
 warble = "chirp.cli.app:main"          # the JSON-first CLI
-# Back-compat aliases -- kept for at least one minor cycle so existing scripts
-# and the older skill invocations keep working.
-chirpc = "chirp.cli.main:main"
-chirpcli = "chirp.cli.app:main"
 experttune = "chirp.cli.experttune:main"
 
 [tool.setuptools.packages.find]
@@ -50,3 +58,10 @@ include-package-data = true
 tag_regex = "^v(?P<version>\\d+\\.\\d+\\.\\d+.*)$"
 git_describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--match", "v[0-9]*"]
 fallback_version = "0.4.0.dev0"
+
+[tool.mypy]
+disable_error_code = ["import-untyped", "var-annotated", "import-not-found"]
+
+[[tool.mypy.overrides]]
+module = "chirp.drivers.*"
+disable_error_code = ["assignment"]

@@ -3,12 +3,12 @@
 ## What this project is
 
 A fork of the official CHIRP project (`kk7ds/chirp`) that adds a command-line interface,
-branded **warble** (`warble`; `chirpcli` is a back-compat alias). Upstream CHIRP is a
+branded **warble** (`warble`). Upstream CHIRP is a
 GUI-first radio programming tool; this fork's reason for existing is the CLI layer on top
 of it.
 
-Do not confuse `warble` with **`chirpc`** — that's upstream's older flag-based script
-(`chirp/cli/main.py`), which this fork leaves untouched.
+Upstream's older flag-based CLI (`chirpc`, `chirp/cli/main.py`) is not part of this fork:
+it is on the drop list, so warble is the only CLI.
 
 Remotes:
 
@@ -63,7 +63,7 @@ call for merging, stop and open a PR instead.
 All of the following must pass. Lint and type-check both live in the `style` target:
 
 ```bash
-tox -e style    # cpep8 (flake8/pep8) + mypy --config-file .mypy.ini
+tox -e style    # cpep8 (flake8/pep8) + mypy (config in pyproject.toml)
 tox -e unit     # pytest tests/unit
 ```
 
@@ -83,6 +83,13 @@ because it's the same model."
 
 All files are **GPL**. New files carry the GPL header, and any dependency added must be
 GPL-compatible.
+
+**No CHIRP branding in anything a user sees.** Warble's CLI output and `--help`, `--version`,
+log names, backup filenames, `README.md`, `chirp/cli/README.md`, package metadata and the
+warble skill never mention CHIRP. The only references allowed are legal ones: copyright
+headers, `COPYING`, `NOTICE`, and the License section of `README.md`. The internal Python
+package stays named `chirp` (that is what keeps upstream merges working), and upstream's
+own files are left as they are.
 
 ### 5. Upstream integration — how it actually works
 
@@ -117,6 +124,11 @@ sync has to discard it, in two different ways:
 The removed paths live in **`.github/upstream-drop-paths.txt`**, read by both CI and
 `tools/sync-upstream.sh`. Edit that file, not the two consumers.
 
+`pyproject.toml` is marked `merge=ours` in `.gitattributes`: it carries the warble
+packaging, so upstream edits to it (dependencies, test extras, `[tool.mypy]`) never merge
+on their own. Check `git log upstream/master -- pyproject.toml` on each sync and port them
+by hand.
+
 **Merging upstream by hand? Use `tools/sync-upstream.sh`.** A plain `git merge
 upstream/master` inherits none of this and will either stop on a modify/delete conflict
 or quietly let the GUI back in.
@@ -141,8 +153,7 @@ every edit to an upstream file is a conflict on the next upstream sync.
 
 **Upstream's (do not modify):**
 
-- `chirpc` — a 6-line launcher that calls `chirp.cli.main`. Not where code goes.
-- `chirp/cli/main.py`, `chirp/cli/experttune.py`, `chirp/cli/__init__.py`
+- `chirp/cli/experttune.py`, `chirp/cli/__init__.py`
 - The rest of the `chirp/` tree — drivers, `chirp_common.py`, bandplans
 
 **Deleted here, alive upstream:**
@@ -150,9 +161,10 @@ every edit to an upstream file is a conflict on the next upstream sync.
 - `chirp/wxui/` and the desktop packaging — see the GUI drop policy in §5. Do not
   re-add them by hand; adding something back means removing it from
   `.github/upstream-drop-paths.txt`, which is a deliberate act.
-- `chirp/config.py` and `chirp/serialtrace.py` were rescued out of `chirp/wxui/` and are
-  upstream-maintained at their old paths. Upstream fixes arrive as modify/delete
-  conflicts and must be ported by hand.
+- `chirp/config.py` was rescued out of `chirp/wxui/` and is upstream-maintained at its
+  old path. Upstream fixes arrive as modify/delete conflicts and must be ported by hand.
+  (`chirp/serialtrace.py` was rescued the same way, but upstream has since moved it to
+  `chirp/serialtrace.py` too, so it merges normally; only its `config` import differs.)
 
 If a change genuinely requires touching an upstream file, say so explicitly in the PR so
 the upstream-sync cost is a decision rather than a surprise.

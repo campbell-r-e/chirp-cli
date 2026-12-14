@@ -209,7 +209,7 @@ Presets are plain CSVs, so you can `merge` them with area repeaters
   Not an error. Widen `--dist`, drop `--open-only`, or broaden `--bands`.
 - **`query` reports `skipped > 0`** — those are D-STAR/DV repeaters that can't
   live in generic CSV. Fine to ignore unless the user specifically wants D-STAR
-  (which needs a D-STAR-capable radio and CHIRP's native path).
+  (which needs a D-STAR-capable radio and the native driver path).
 - **`validate` exit 3** — never work around it. An out-of-band channel on a
   transmitter is an FCC/legal problem. Fix the data or pick a compatible model.
 - **`program` exit 4** — serial/write error. Check the port name, cable,

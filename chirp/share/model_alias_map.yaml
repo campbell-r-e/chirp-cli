@@ -230,6 +230,9 @@ KSUN:
 Marui:
 - alt: TYT TH-UV88
   model: MR-UV1
+Microlab:
+- alt: Baofeng BF-888
+  model: ML9323S
 Midland:
 - alt: Puxing PX-777
   model: CT-210
@@ -239,6 +242,13 @@ My Emergency Radio:
 NKTech:
 - alt: Retevis RT6
   model: UV-7RX
+Philco:
+- alt: Baofeng BF-888
+  model: MD-216
+- alt: Baofeng BF-888
+  model: MD-108
+- alt: Baofeng UV-5R
+  model: MD33R
 QYT:
 - alt: KT-WP12
   model: KT-9900
@@ -317,6 +327,9 @@ Tonfa:
 Vero:
 - alt: Baofeng UV-5R
   model: UV-E5, UV-E5 MK II
+WLN:
+- alt: Retevis RT15
+  model: KD-C56
 Wouxun:
 - alt: KG-UVD1P
   model: KG-UV2D
@@ -326,6 +339,8 @@ Wouxun:
   model: KG-UV5D
 - alt: KG-UV6
   model: KG-UV7D
+- alt: Wouxun KG-935G Plus
+  model: KG-945G
 - alt: Wouxun KG-UV9D Plus
   model: KG-UV9P
 - alt: Wouxun KG-UV9D Plus

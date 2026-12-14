@@ -373,7 +373,7 @@ def _firmware_version_from_data(data, version_start, version_stop):
 
 def _firmware_version_from_image(radio):
     version = _firmware_version_from_data(
-        radio.get_mmap().get_byte_compatible(),
+        radio.get_mmap(),
         radio._fw_ver_file_start,
         radio._fw_ver_file_stop)
     return version
@@ -734,7 +734,7 @@ def _do_upload(radio):
         ranges_aux = _ranges_aux_default
 
     # Main block
-    mmap = radio.get_mmap().get_byte_compatible()
+    mmap = radio.get_mmap()
     for start_addr, end_addr in ranges_main:
         for i in range(start_addr, end_addr, 0x10):
             _send_block(radio, i - 0x08, mmap[i:i + 0x10])
@@ -753,12 +753,10 @@ def _do_upload(radio):
                 _send_block(radio, i, mmap[addr:addr + 0x10])
 
     if radio._all_range_flag:
+        # The Range Override Parameter applies to a single upload
         radio._all_range_flag = False
+        radio._all_range_used = True
         LOG.warning('Sending all ranges to radio has completed')
-        raise errors.RadioError(
-            "This is NOT an error.\n"
-            "The upload has finished successfully.\n"
-            "Please restart CHIRP.")
 
 
 UV5R_POWER_LEVELS = [chirp_common.PowerLevel("High", watts=4.00),
@@ -896,6 +894,7 @@ class BaofengUV5R(chirp_common.CloneModeRadio):
     def process_mmap(self):
         self._memobj = bitwise.parse(MEM_FORMAT % self._mem_params, self._mmap)
         self._all_range_flag = False
+        self._all_range_used = False
 
     def sync_in(self):
         try:
@@ -921,7 +920,7 @@ class BaofengUV5R(chirp_common.CloneModeRadio):
         raw_tx = b""
         for i in range(0, 4):
             raw_tx += _mem.txfreq[i].get_raw()
-        return raw_tx == b"\xFF\xFF\xFF\xFF"
+        return raw_tx in (b"\xFF\xFF\xFF\xFF", b"\x00\x00\x00\x00")
 
     def _get_mem(self, number):
         return self._memobj.memory[number]
@@ -1544,11 +1543,17 @@ class BaofengUV5R(chirp_common.CloneModeRadio):
         def set_range_flag(setting):
             val = [85, 115, 101, 65, 116, 79, 119, 110, 82, 105, 115, 107]
             if [ord(x) for x in str(setting.value).strip()] == val:
-                self._all_range_flag = True
+                # The settings editor sends this value back with every
+                # other settings change, so a value that has already been
+                # used for an upload must not enable it again.
+                self._all_range_flag = not self._all_range_used
             else:
                 self._all_range_flag = False
+                self._all_range_used = False
             LOG.debug('Set range flag to %s' % self._all_range_flag)
 
+        # This setting always starts at Default
+        self._all_range_used = False
         rs = RadioSetting("allrange", "Range Override Parameter",
                           RadioSettingValueString(0, 12, "Default"))
         rs.set_doc(

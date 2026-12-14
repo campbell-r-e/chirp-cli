@@ -3,10 +3,15 @@
 # deliberately diverges from upstream, so an upstream edit to them must not
 # win a merge.
 #
+# pyproject.toml carries the warble packaging (name, scm version, scripts).
+# Upstream's dependency, test-extra and [tool.mypy] edits to it are NOT
+# merged automatically: port them by hand (git log upstream/master --
+# pyproject.toml) during each sync.
+#
 # The `ours` merge driver keeps our version. It only takes effect where the
 # driver is configured (`git config merge.ours.driver true`) -- the
 # upstream-build workflow does this in CI. To get the same behavior on local
 # merges, run that git config once; otherwise git falls back to a normal
 # 3-way merge and you resolve by hand.
-/setup.py                             merge=ours
+/pyproject.toml                       merge=ours
 /.github/workflows/py3-test.yaml      merge=ours

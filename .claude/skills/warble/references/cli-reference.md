@@ -84,12 +84,11 @@ friendly names: `10m,6m,2m,1.25m,70cm,33cm,23cm,gmrs`. `--modes` e.g.
   silently dropped.
 - Geo out of range → exit 2. Unknown country/state → exit 6. Network failure →
   exit 5. An empty state DB is **not** an error (`count: 0`).
-- First run downloads a per-state DB from `data.chirpmyradio.com` (cached ~30
-  days).
+- First run downloads a per-state DB (cached ~30 days).
 
 ## channels
 
-Working format is CHIRP generic-CSV. All writes go through the CSV container.
+Working format is the generic channel CSV. All writes go through the CSV container.
 
 **`channels list FILE`** — FILE is a `.csv` or `.img`. `data`:
 `{ "file", "count", "channels": [ {number, name, freq, duplex, offset, tmode,
@@ -100,8 +99,7 @@ skip, comment}, ... ] }`. `freq`/`offset` are in **Hz**.
 created if missing). Fields: `--name`, `--freq 146.520`, `--mode FM`,
 `--duplex {+,-,''}`, `--offset 0.600`, `--tmode {'',Tone,TSQL,DTCS,Cross}`,
 `--rtone`, `--ctone`, `--dtcs`, `--dtcs-polarity {NN,NR,RN,RR}`,
-`--tuning-step`, `--comment`. `--freq`/`--offset` accept MHz strings (parsed by
-CHIRP). Invalid values → exit 3.
+`--tuning-step`, `--comment`. `--freq`/`--offset` accept MHz strings. Invalid values → exit 3.
 
 **`channels erase FILE --number N`** — clear a channel.
 

@@ -1,11 +1,11 @@
 ---
 name: warble
-description: Safely program an amateur/GMRS radio for a location using CHIRP's warble. Use when the user wants to program, load, or set up channels/repeaters on a radio (e.g. "program my UV-5R for the Seattle area", "add GMRS channels to my Baofeng", "back up my radio", "load NOAA weather channels"), edit a radio setting (e.g. "turn off the beep", "set the squelch"), or set a radio's boot/startup screen image (e.g. "put this picture on my 5RM's boot screen"). Orchestrates warble's JSON commands: back up, query area repeaters, build+validate a channel list, then dry-run and write; edit the settings tree on an image; and upload an auto-scaled boot-screen image on supported radios. Never writes to hardware without an explicit confirmed step.
+description: Safely program an amateur/GMRS radio for a location using warble. Use when the user wants to program, load, or set up channels/repeaters on a radio (e.g. "program my UV-5R for the Seattle area", "add GMRS channels to my Baofeng", "back up my radio", "load NOAA weather channels"), edit a radio setting (e.g. "turn off the beep", "set the squelch"), or set a radio's boot/startup screen image (e.g. "put this picture on my 5RM's boot screen"). Orchestrates warble's JSON commands: back up, query area repeaters, build+validate a channel list, then dry-run and write; edit the settings tree on an image; and upload an auto-scaled boot-screen image on supported radios. Never writes to hardware without an explicit confirmed step.
 ---
 
 # warble — program a radio for an area, safely
 
-`warble` is a JSON-first CLI over CHIRP's radio engine. This skill sequences
+`warble` is a JSON-first CLI over a radio-driver engine. This skill sequences
 its commands to fulfil requests like *"program my UV-5R for the Seattle area."*
 
 **You carry no radio logic.** Every safety property — no out-of-band channel,
@@ -32,8 +32,7 @@ JSON, branch on exit codes, and get explicit human sign-off before any write.
 ## Invoking warble
 
 Run via the `warble` console script if installed, otherwise
-`python -m chirp.cli.app`. (The older `chirpcli` command is still installed as
-an alias for `warble`, so either name works.) It needs a Python 3.12
+`python -m chirp.cli.app`. It needs a Python 3.12
 environment with the dependencies (`pyserial`, `requests`, `lark`, `Pillow`, …)
 installed. Every command accepts `--json` immediately after the program name:
 

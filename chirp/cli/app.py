@@ -15,29 +15,29 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-"""chirpcli -- a JSON-first CLI for CHIRP.
+"""warble -- a JSON-first CLI for radio programming.
 
-Entry point + argparse subcommand dispatch. Unlike ``chirpc`` (which calls
-``sys.exit`` throughout), command handlers here just return a ``data`` dict or
-raise :class:`~chirp.cli.output.CliError`; ``main`` owns rendering and exit
-codes so the machine contract in :mod:`chirp.cli.output` stays stable.
+Entry point + argparse subcommand dispatch. Command handlers just return a
+``data`` dict or raise :class:`~chirp.cli.output.CliError`; ``main`` owns
+rendering and exit codes so the machine contract in
+:mod:`chirp.cli.output` stays stable.
 """
 
 import argparse
+import importlib.metadata
 import logging
 import os
 import sys
 
-# CHIRP's logger (chirp/logger.py) redirects sys.stdout/sys.stderr to a
-# debug.log file whenever stdin is not a TTY -- which is exactly how a
+# The driver engine's logger (chirp/logger.py) redirects sys.stdout and
+# sys.stderr to a debug.log file whenever stdin is not a TTY -- which is how a
 # machine-facing CLI gets invoked (its stdout captured by a caller). That
-# would silently swallow our JSON envelope. CHIRP_TESTENV is CHIRP's own
+# would silently swallow our JSON envelope. CHIRP_TESTENV is the engine's own
 # escape hatch for that redirect; set it before importing anything from chirp
 # so our console output always reaches the real streams.
 os.environ.setdefault("CHIRP_TESTENV", "1")
 
-# Stub the gettext translation global before importing drivers, exactly as
-# chirp/cli/main.py does.
+# Stub the gettext translation global before importing drivers.
 sys.modules['builtins']._ = lambda x: x  # type: ignore[attr-defined]
 
 from chirp import logger, directory              # noqa: E402
@@ -48,14 +48,23 @@ from chirp.cli.commands import (                  # noqa: E402
 
 directory.import_drivers()
 
-LOG = logging.getLogger("chirpcli")
+LOG = logging.getLogger("warble")
+
+
+def _version_string():
+    try:
+        version = importlib.metadata.version("warble")
+    except importlib.metadata.PackageNotFoundError:
+        version = "unknown"
+    return "warble %s (Python %s)" % (version, sys.version.split()[0])
 
 
 def build_parser():
     p = argparse.ArgumentParser(
-        prog="chirpcli",
-        description="JSON-first CLI for CHIRP radio programming")
-    logger.add_version_argument(p)
+        prog="warble",
+        description="JSON-first CLI for radio programming")
+    p.add_argument("--version", action="version", version=_version_string(),
+                   help="Print version and exit")
     p.add_argument("--json", action="store_true",
                    help="Emit a single JSON object on stdout")
     logger.add_arguments(p)

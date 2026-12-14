@@ -15,14 +15,8 @@ Read these, in order:
 5. `chirp/cli/output.py` — the JSON envelope, human formatter, and exit codes. Every
    command speaks this contract; don't invent a second one.
 
-Know these two names, because they are easy to confuse:
-
-- **`warble`** (`chirp.cli.app:main`) — *this fork's* JSON-first subcommand CLI. This is
-  the thing being built. `chirpcli` is a back-compat alias for it, and the argparse
-  `prog` string still reads `chirpcli`.
-- **`chirpc`** (`chirp/cli/main.py`, documented by `README.chirpc`) — *upstream's* old
-  flag-based script. Deliberately left untouched. Do not read `README.chirpc` unless the
-  task is specifically about that legacy tool; it does not describe warble.
+**`warble`** (`chirp.cli.app:main`) is this fork's JSON-first subcommand CLI and the only
+CLI in the tree; upstream's `chirpc` and the `chirpcli` alias are gone.
 
 Then **list** (do not read in full):
 
@@ -45,7 +39,6 @@ When you're done, report back:
 
 - What this project is, and the relationship between the fork and upstream CHIRP.
 - Which parts of the tree are warble's and which are upstream's.
-- The difference between `warble` and `chirpc`.
 - The command you must run before opening a PR.
 - The one thing you must never do without asking first.
 

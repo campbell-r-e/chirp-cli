@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-"""``chirpcli bootscreen`` -- upload a boot-screen image (BF5RM family).
+"""``warble bootscreen`` -- upload a boot-screen image (BF5RM family).
 
 Reuses the driver's own boot-screen code: any image is auto-scaled to the
 radio's display size and packed to RGB565 by ``_bs_image_to_rgb565``, then
@@ -31,7 +31,7 @@ from chirp.cli import radio_io
 from chirp.cli.output import (
     CliError, EXIT_USAGE, EXIT_HARDWARE, EXIT_NOTFOUND)
 
-LOG = logging.getLogger("chirpcli")
+LOG = logging.getLogger("warble")
 
 
 def register(sub):

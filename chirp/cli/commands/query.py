@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-"""``chirpcli query repeaterbook`` -- fetch repeater listings into a CSV.
+"""``warble query repeaterbook`` -- fetch repeater listings into a CSV.
 
 Thin argparse shell over :mod:`chirp.services.query`: parse flags, call the
 headless operation, and map any service error onto the CLI's exit-code

@@ -19,6 +19,7 @@ chirpwx.py
 # Tests that existed only to exercise GUI modules.
 tests/unit/test_wxui_memquery.py
 tests/unit/test_wxui_radiothread.py
+tests/unit/test_open_serial.py
 
 # Desktop-app packaging.
 snap
@@ -38,3 +39,18 @@ chirp/share/chirp-logo.png
 chirp/share/plus-icon.png
 chirp/share/welcome_screen*.png
 chirp/share/welcome_screen*.xcf
+
+# Upstream root files that brand the project as CHIRP or document tools
+# warble does not ship (the chirpc CLI and launcher, rpttool, bdist_rpm
+# metadata).
+# Licensing and attribution stay in COPYING and NOTICE.
+INSTALL
+chirpc
+chirp/cli/main.py
+tests/unit/test_cli.py
+tests/unit/test_cli_serial.py
+README.chirpc
+README.developers
+README.rpttool
+rpttool
+setup.cfg

@@ -162,7 +162,7 @@ def main(argv=None):
     except output.CliError as e:
         return emit.fail(e)
     except Exception as e:                          # never leak a traceback to the skill
-        logging.getLogger("chirpcli").exception("unhandled")
+        logging.getLogger("warble").exception("unhandled")
         return emit.fail(output.CliError(str(e), code="internal", exit_code=1))
 
 if __name__ == "__main__":
@@ -289,7 +289,7 @@ summary only). See `chirp/drivers/h777.py:do_download` for how drivers emit it.
 import datetime  # NOTE: pass timestamp in; do not rely on it in workflow scripts
 def backup_name(model, when_iso):
     safe = model.replace("/", "_").replace(" ", "_")
-    return "chirpcli-backup-%s-%s.img" % (safe, when_iso.replace(":", ""))
+    return "warble-backup-%s-%s.img" % (safe, when_iso.replace(":", ""))
 ```
 
 ---
@@ -624,7 +624,7 @@ Follow existing patterns in `tests/unit/`. No hardware, no live network.
 
 Run: `pytest tests/unit/test_cli_*.py`. Also add to the existing `tox` `unit`
 env. Style: the repo lints with `tools/cpep8.py` + flake8 + mypy (<2.0) — keep
-lines ≤79 cols and type-annotate public functions to match `.mypy.ini`.
+lines ≤79 cols and type-annotate public functions to match the `[tool.mypy]` config in `pyproject.toml`.
 
 ---
 

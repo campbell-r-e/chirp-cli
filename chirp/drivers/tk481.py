@@ -57,7 +57,7 @@ struct misc misc;
 struct system {
   u8 system;
   u8 channels;
-  u8 unknown1;
+  u8 pri_sys;
   char name[10];
   u8 unknown2;
   u8 unknown3;
@@ -150,6 +150,8 @@ class TKx80_Trunked(tk280.KenwoodTKx80):
             # An empty system has only the 32-byte header
             system_end = system_start + 32
 
+        new_system = system is None
+
         # Add space to all the system starts after this one
         for index in reversed(range(32)):
             if index > my_index:
@@ -171,20 +173,27 @@ class TKx80_Trunked(tk280.KenwoodTKx80):
 
         # If we allocated a new system, bootstrap the channel count, mark as
         # non-trunked, increase the total system count
-        if system is None:
+        if new_system:
+            # The inserted header may contain stale data from an old system.
+            self._mmap[system_start] = b'\xFF' * 32
             self._mmap[system_start + 1] = amount
             self._memobj.trunk_systems[my_index] = 0
+            self._memobj.system_lockout[my_index] = 1
             self._memobj.trunk.systems += 1
 
         # Rebuild the internal memory object
         self.process_mmap()
+        system = getattr(self._memobj, 'system%i' % my_index)
+        if new_system:
+            system.sys.pri_sys = 0xFF
+            system.sys.unknown2 = 0xFC
         LOG.debug('Expanded system %i index %i to %i channels '
                   '(start 0x%04x new end %04x)',
                   system_number, my_index,
-                  system and system.sys.channels or amount,
+                  system.sys.channels,
                   system_start, new_end)
 
-        return getattr(self._memobj, 'system%i' % my_index)
+        return system
 
     def _reduce_system(self, system_number, channel):
         """Remove a memory slot from a system"""
@@ -227,6 +236,32 @@ class TKx80_Trunked(tk280.KenwoodTKx80):
                   '(start 0x%04x new end %04x)',
                   system_number, my_index,
                   system.sys.channels, system_start, new_end)
+
+    def _delete_system(self, system_number):
+        """Remove a system and its channels from the memory map"""
+
+        my_index = system_number - 1
+        system_start, system_end, _system = self._get_system_info(my_index)
+        system_start = int(system_start)
+        system_end = int(system_end)
+        system_size = system_end - system_start
+
+        # Move the remaining systems down to fill the gap and update their
+        # start addresses.
+        self._mmap[system_start] = self._mmap[system_end:]
+        self._mmap[-system_size] = b'\xFF' * system_size
+        for index in range(my_index + 1, 32):
+            if self._memobj.trunk.sys_start[index] != 0xFFFF:
+                self._memobj.trunk.sys_start[index] -= system_size
+
+        self._memobj.trunk.sys_start[my_index] = 0xFFFF
+        self._memobj.trunk.systems -= 1
+        self._memobj.trunk_systems[my_index] = 0
+        self._memobj.system_lockout[my_index] = 0
+
+        self.process_mmap()
+        LOG.debug('Deleted system %i index %i (%i bytes at 0x%04x)',
+                  system_number, my_index, system_size, system_start)
 
     def get_features(self):
         rf = super().get_features()
@@ -319,9 +354,13 @@ class TKx80_Trunked(tk280.KenwoodTKx80):
             except IndexError:
                 if enabled:
                     new_system = self._expand_system(i + 1)
-                    new_system.sys.name = ('System %i' % (i + 1)).ljust(10)
+                    if name is None or not name.strip():
+                        name = 'System %i' % (i + 1)
+                    new_system.sys.name = name.ljust(10)
             else:
-                if name is not None:
+                if not enabled:
+                    self._delete_system(i + 1)
+                elif name is not None:
                     system.sys.name = name
 
     def _get_settings_groups(self, groups):
@@ -332,10 +371,8 @@ class TKx80_Trunked(tk280.KenwoodTKx80):
                                RadioSettingValueBoolean(
                                    self._memobj.trunk.sys_start[i] != 0xFFFF))
             rse.set_volatile(True)
-            rse.set_doc('Requires reload of file after changing!')
-            if rse.value:
-                # FIXME: Don't allow deleting systems yet
-                rse.value.set_mutable(False)
+            rse.set_doc('Unchecking deletes this system and its channels. '
+                        'Requires reloading the file after changing.')
             rsg.append(rse)
             if rse.value:
                 _, _, system = self._get_system_info(i)
@@ -365,6 +402,10 @@ class TKx80_Trunked(tk280.KenwoodTKx80):
 
     def _get_settings_format(self, optfeat1, optfeat2, scaninf):
         return
+
+    @property
+    def unsupported_key_funcs(self):
+        return ['Reverse']
 
 
 class TKx80System:

@@ -5,6 +5,7 @@
 **.rej
 dist
 build/
+tmp
 tools/cpep8.venv/
 tests/logs/
 logs/
@@ -26,6 +27,7 @@ model_support.html
 assets
 /*.img
 *.patch
+.opencode
 # for visual studio and visual studio code editors
 .vs/
 .vscode/
@@ -41,3 +43,5 @@ result/
 # for nvim editor
 .nvim.lua
 .DS_Store
+
+.mypy_cache/

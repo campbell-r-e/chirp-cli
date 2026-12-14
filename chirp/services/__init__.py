@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-"""Headless application/service layer for CHIRP.
+"""Headless application/service layer for warble.
 
 Each module here exposes UI-agnostic *operations* -- plain arguments in, plain
 data (or driver objects) out -- with no argparse, no wx, and no printing. Both

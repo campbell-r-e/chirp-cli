@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 #
-#  validate_channels.py - Sanity-check a CHIRP channel CSV before it can
+#  validate_channels.py - Sanity-check a channel CSV before it can
 #                         reach a radio.
 #
 # Copyright 2026  Campbell Reed
@@ -18,7 +18,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-"""Validate a CHIRP-native channel CSV.
+"""Validate a native channel CSV.
 
 `warble program` takes one of these and writes it to a physical radio, so a
 bad row here is not a style problem -- it is a radio transmitting somewhere it
@@ -129,7 +129,7 @@ def check(mem, seen, errors, warnings):
 
 
 def is_native_channel_csv(path):
-    """Is this a CHIRP-native channel list, or just some other CSV?
+    """Is this a native channel list, or just some other CSV?
 
     The tree carries CSVs this validator has no business judging -- the
     RT-format driver fixtures in tests/unit/, for one. Deciding that from the
@@ -152,7 +152,7 @@ def main(path):
     try:
         radio = generic_csv.CSVRadio(path)
     except Exception as e:
-        print('%s: looks like a CHIRP channel CSV but could not be parsed: %s'
+        print('%s: looks like a channel CSV but could not be parsed: %s'
               % (path, e))
         return 1
 

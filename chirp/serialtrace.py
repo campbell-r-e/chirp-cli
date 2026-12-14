@@ -13,11 +13,9 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #
-# Relocated from chirp/wxui/serialtrace.py when the wxPython GUI was removed.
-# It imports no wx, and tests/test_clone.py in the driver suite depends on it,
-# so it could not go with the GUI. Upstream still maintains it at the old
-# path; fixes there arrive as modify/delete conflicts and must be ported here
-# by hand.
+# Upstream moved this out of chirp/wxui/ too (kk7ds/chirp c02f71ea), so it
+# now merges normally. The one fork difference is the config import below:
+# upstream still keeps config under chirp/wxui/.
 
 import datetime
 import functools

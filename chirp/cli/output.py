@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-"""Machine contract for chirpcli: JSON envelope, exit codes, CliError.
+"""Machine contract for warble: JSON envelope, exit codes, CliError.
 
 Everything the companion Claude skill relies on lives here. Commands build
 plain ``data`` dicts and return them (or raise :class:`CliError`); this module
