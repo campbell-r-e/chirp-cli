@@ -24,32 +24,53 @@ rendering and exit codes so the machine contract in
 """
 
 import argparse
+import builtins
 import importlib.metadata
 import json
 import logging
 import os
 import sys
 
-# The driver engine's logger (chirp/logger.py) redirects sys.stdout and
-# sys.stderr to a debug.log file whenever stdin is not a TTY -- which is how a
-# machine-facing CLI gets invoked (its stdout captured by a caller). That
-# would silently swallow our JSON envelope. CHIRP_TESTENV is the engine's own
-# escape hatch for that redirect; set it before importing anything from chirp
-# so our console output always reaches the real streams.
-os.environ.setdefault("CHIRP_TESTENV", "1")
-
-# Stub the gettext translation global before importing drivers.
-sys.modules['builtins']._ = lambda x: x  # type: ignore[attr-defined]
-
-from chirp import logger, directory              # noqa: E402
-from chirp.cli import output                      # noqa: E402
-from chirp.services import errors as services_errors  # noqa: E402
-from chirp.cli.commands import (                  # noqa: E402
-    radios, download, upload, query, channels, program, bootscreen, config)
-
-directory.import_drivers()
+from chirp.cli import output
+from chirp.services import errors as services_errors
 
 LOG = logging.getLogger("warble")
+
+_drivers_loaded = False
+
+
+def _setup_environment():
+    """Prepare the process for the driver engine; safe to call repeatedly.
+
+    Nothing here runs at import time, so importing this module has no side
+    effects. It must run before anything from the driver engine is imported:
+
+    - The engine's logger (chirp/logger.py) redirects sys.stdout and
+      sys.stderr to a debug.log file whenever stdin is not a TTY -- which is
+      how a machine-facing CLI gets invoked (its stdout captured by a
+      caller). That would silently swallow our JSON envelope. CHIRP_TESTENV is
+      the engine's own escape hatch for that redirect.
+    - Drivers expect the gettext ``_`` global; install an identity stub unless
+      one is already defined.
+    """
+    os.environ.setdefault("CHIRP_TESTENV", "1")
+    if not hasattr(builtins, "_"):
+        builtins._ = lambda x: x  # type: ignore[attr-defined]
+
+
+def _load_commands():
+    """Set up the environment, load drivers and return the command modules."""
+    global _drivers_loaded
+    _setup_environment()
+    from chirp import directory
+    from chirp.cli.commands import (
+        radios, download, upload, query, channels, program, bootscreen,
+        config)
+    if not _drivers_loaded:
+        directory.import_drivers()
+        _drivers_loaded = True
+    return (radios, download, upload, query, channels, program, bootscreen,
+            config)
 
 
 def _version_string():
@@ -61,6 +82,8 @@ def _version_string():
 
 
 def build_parser():
+    commands = _load_commands()
+    from chirp import logger
     p = argparse.ArgumentParser(
         prog="warble",
         description="JSON-first CLI for radio programming")
@@ -70,13 +93,14 @@ def build_parser():
                    help="Emit a single JSON object on stdout")
     logger.add_arguments(p)
     sub = p.add_subparsers(dest="command", required=True)
-    for module in (radios, download, upload, query, channels, program,
-                   bootscreen, config):
+    for module in commands:
         module.register(sub)
     return p
 
 
 def main(argv=None):
+    _setup_environment()
+    from chirp import logger
     parser = build_parser()
     args = parser.parse_args(argv)
     logger.handle_options(args)
