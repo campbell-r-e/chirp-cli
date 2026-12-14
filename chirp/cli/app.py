@@ -17,8 +17,7 @@
 
 """warble -- a JSON-first CLI for radio programming.
 
-Entry point + argparse subcommand dispatch. Unlike ``chirp/cli/main.py``
-(which calls ``sys.exit`` throughout), command handlers here just return a
+Entry point + argparse subcommand dispatch. Command handlers just return a
 ``data`` dict or raise :class:`~chirp.cli.output.CliError`; ``main`` owns
 rendering and exit codes so the machine contract in
 :mod:`chirp.cli.output` stays stable.
@@ -38,8 +37,7 @@ import sys
 # so our console output always reaches the real streams.
 os.environ.setdefault("CHIRP_TESTENV", "1")
 
-# Stub the gettext translation global before importing drivers, exactly as
-# chirp/cli/main.py does.
+# Stub the gettext translation global before importing drivers.
 sys.modules['builtins']._ = lambda x: x  # type: ignore[attr-defined]
 
 from chirp import logger, directory              # noqa: E402

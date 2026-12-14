@@ -33,7 +33,6 @@ _PROBE = """
 import sys
 sys.modules['wx'] = None
 import chirp.cli.app
-import chirp.cli.main
 import chirp.services.query
 assert 'wx' not in [m for m in sys.modules if sys.modules[m] is not None], \\
     'wxPython was imported by the headless CLI/service path'
