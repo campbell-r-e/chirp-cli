@@ -22,11 +22,12 @@ never hand-format CSV, always going through ``CSVRadio.save()``.
 
 from importlib.resources import files
 
-from chirp import chirp_common, import_logic
+from chirp import chirp_common
 from chirp.drivers import generic_csv
-from chirp.cli import radio_io
-from chirp.cli.output import (
-    CliError, EXIT_USAGE, EXIT_VALIDATION, EXIT_NOTFOUND)
+from chirp.cli import output, radio_io
+from chirp.cli.output import CliError, EXIT_VALIDATION, EXIT_NOTFOUND
+from chirp.services import errors as service_errors
+from chirp.services import program as program_service
 
 
 # ---- registration -------------------------------------------------------
@@ -118,14 +119,6 @@ def _open_any(path):
     return radio_io.radio_from_csv(path)
 
 
-def _iter_memories(radio):
-    lo, hi = radio.get_features().memory_bounds
-    for i in range(lo, hi + 1):
-        mem = radio.get_memory(i)
-        if not mem.empty:
-            yield mem
-
-
 def _find_stock(name):
     want = name.lower().removesuffix(".csv")
     root = files("chirp") / "stock_configs"
@@ -147,7 +140,7 @@ def _load_csv(path_or_traversable):
 
 def cmd_list(args):
     radio = _open_any(args.file)
-    mems = [_mem_to_dict(m) for m in _iter_memories(radio)]
+    mems = [_mem_to_dict(m) for m in program_service.iter_memories(radio)]
     return {"file": args.file, "count": len(mems), "channels": mems}
 
 
@@ -220,7 +213,7 @@ def cmd_merge(args):
 
     def append_from(radio):
         nonlocal n
-        for m in _iter_memories(radio):
+        for m in program_service.iter_memories(radio):
             if args.dedup:
                 key = dupe_key(m)
                 if key in seen:
@@ -245,19 +238,12 @@ def cmd_merge(args):
 
 
 def cmd_validate(args):
-    dst = _fresh_radio(args.for_model)
-    src = radio_io.radio_from_csv(args.file)
-    srf = src.get_features()
-    results = []
-    errors_ = 0
-    for m in _iter_memories(src):
-        try:
-            import_logic.import_mem(dst, srf, m)
-            results.append({"number": m.number, "ok": True})
-        except import_logic.DestNotCompatible as e:
-            errors_ += 1
-            results.append({"number": m.number, "ok": False,
-                            "reason": str(e)})
+    try:
+        planned = program_service.validate_channels(args.for_model, args.file)
+    except service_errors.ServiceError as e:
+        raise output.cli_error(e)
+    results = planned.results
+    errors_ = len(planned.failures)
     data = {"for": args.for_model, "total": len(results),
             "errors": errors_, "channels": results}
     if errors_:
@@ -275,7 +261,7 @@ def cmd_import_stock(args):
                        code="not_found", exit_code=EXIT_NOTFOUND)
     radio = _load_csv(src)
     radio.save(args.output)
-    count = sum(1 for _ in _iter_memories(radio))
+    count = sum(1 for _ in program_service.iter_memories(radio))
     return {"output": args.output, "stock": args.name, "count": count}
 
 
@@ -284,34 +270,3 @@ def cmd_list_stock(args):
     names = sorted(e.name[:-4] for e in root.iterdir()
                    if e.name.lower().endswith(".csv"))
     return {"stock": names, "count": len(names)}
-
-
-def _fresh_radio(model):
-    """Instantiate a driver with no serial/image, for offline validation.
-
-    A clone-mode driver built with no pipe has no memory map, so its
-    ``get_memory`` would fail. ``import_mem`` only calls ``get_memory`` to
-    diff against the *current* slot's immutable policy; for an offline preview
-    there is no current memory, so we shim it to report every slot empty. The
-    real band/mode safety checks live in ``validate_memory`` and are
-    unaffected.
-    """
-    rclass = radio_io.resolve_radio_class(model)
-    try:
-        radio = rclass(None)
-    except Exception as e:
-        raise CliError(
-            "cannot instantiate %s for validation: %s" % (model, e),
-            code="usage", exit_code=EXIT_USAGE)
-
-    if not isinstance(radio, chirp_common.LiveRadio):
-        try:
-            radio.get_memory(0)
-        except Exception:
-            def _empty_slot(number):
-                m = chirp_common.Memory()
-                m.number = number
-                m.empty = True
-                return m
-            radio.get_memory = _empty_slot
-    return radio

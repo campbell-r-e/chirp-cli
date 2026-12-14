@@ -24,6 +24,7 @@ from tests.unit import base
 from chirp import chirp_common, directory
 from chirp.cli import app
 from chirp.cli.commands import program
+from chirp.services import program as program_service
 from chirp.cli.output import CliError, EXIT_VALIDATION, EXIT_USAGE
 
 IMG = os.path.join(os.path.dirname(__file__), '..', 'images',
@@ -230,7 +231,7 @@ class TestCliProgram(base.BaseTest):
             m.number = n
             m.freq = 146520000
             plan.append(m)
-        diff = program._diff(dst, plan)
+        diff = program_service.diff_plan(dst, plan)
         self.assertEqual(diff["unreadable"], [1])
         self.assertNotIn(1, diff["added"])
 
@@ -240,7 +241,7 @@ class TestCliProgram(base.BaseTest):
         m = chirp_common.Memory()
         m.number = 0
         with self.assertRaises(RuntimeError):
-            program._diff(dst, [m])
+            program_service.diff_plan(dst, [m])
 
     def test_non_clone_radio_with_port_is_refused(self):
         dst = self._recording_dst()
