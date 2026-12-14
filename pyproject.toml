@@ -30,9 +30,9 @@ dependencies = [
 [project.optional-dependencies]
 # Local MCP server for desktop chat apps (`warble-mcp`). Optional so the
 # base CLI install is unchanged.
-mcp = ["mcp>=1.2"]
+mcp = ["mcp>=2.0.0,<3"]
 test = [
-    'mcp>=1.2',
+    'mcp>=2.0.0,<3',
     # pytest 8 and higher seem to go insanely OOM on the driver tests
     'pytest<8',
     'pytest-xdist',
@@ -45,7 +45,7 @@ test = [
 
 [project.scripts]
 warble = "chirp.cli.app:main"          # the JSON-first CLI
-warble-mcp = "chirp.mcp_server.server:main"   # needs the [mcp] extra
+warble-mcp = "chirp.mcp_server.launcher:main"   # needs the [mcp] extra
 experttune = "chirp.cli.experttune:main"
 
 [tool.setuptools.packages.find]

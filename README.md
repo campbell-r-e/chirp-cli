@@ -162,6 +162,16 @@ How approvals work:
 - Backups are always on and never overwrite a file. As with the CLI, the
   backup made by `program_write` is a copy of the image you supplied, not a
   fresh read of the radio, so download a fresh image right before writing.
+  `backup_dir` (optional) must be an existing, writable folder.
+- A raw restore (`upload_image_preview`) or boot-screen upload
+  (`bootscreen_preview`) needs a `backup_image`: run `download` first (it uses
+  its own port session) and pass the file it saved. It must be the same radio
+  model, saved in the last 30 minutes, and not the image being uploaded. It is
+  hashed into the plan, so changing it afterward voids the plan.
+- Write results include a one-line `summary` (radio, port, image, channel
+  count).
+- If `warble-mcp` was installed without the `[mcp]` extra it prints how to
+  install it and exits 1.
 
 ## License
 

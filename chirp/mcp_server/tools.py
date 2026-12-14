@@ -25,6 +25,7 @@ Backups are always on: no function accepts anything that turns them off.
 
 import logging
 import os
+import time
 import types
 
 from chirp.cli import output, radio_io
@@ -184,40 +185,53 @@ class Tools:
     def program_dry_run(self, image, csv, radio=None, port=None,
                         backup_dir=None):
         def go():
+            files = {"image": image, "csv": csv}
+            before = self.store.snapshot(files)
+            bdir = _check_backup_dir(backup_dir, image, radio)
             data = program_service.program_channels(
                 image, csv, radio=radio, port=port, confirm=False,
                 dry_run=True)
+            data["backup_dir"] = bdir
             data.update(self._plan(
                 _PROGRAM, {"radio": radio, "port": port,
-                           "backup_dir": backup_dir},
-                {"image": image, "csv": csv}))
+                           "backup_dir": bdir}, before))
             return data
         return _run("program.dry_run", go)
 
-    def upload_image_preview(self, radio, port, image):
+    def upload_image_preview(self, radio, port, image, backup_image):
         from chirp.cli.commands import upload
 
         def go():
+            _need_backup_image(backup_image)
+            before = self.store.snapshot(
+                {"image": image, "backup_image": backup_image})
+            _check_backup_image(radio, image, backup_image)
             data = upload.cmd_upload(_ns(
                 radio=radio, port=port, image=image, confirm=False))
+            data.update(_backup_fields(before))
             data.update(self._plan(
-                _UPLOAD, {"radio": radio, "port": port}, {"image": image}))
+                _UPLOAD, {"radio": radio, "port": port}, before))
             return data
         return _run("upload.preview", go)
 
-    def bootscreen_preview(self, radio, port, image):
+    def bootscreen_preview(self, radio, port, image, backup_image):
         from chirp.cli.commands import bootscreen
 
         def go():
+            _need_backup_image(backup_image)
+            before = self.store.snapshot(
+                {"image": image, "backup_image": backup_image})
+            _check_backup_image(radio, image, backup_image)
             data = bootscreen.cmd_upload(_ns(
                 radio=radio, port=port, image=image, confirm=False))
+            data.update(_backup_fields(before))
             data.update(self._plan(
-                _BOOT, {"radio": radio, "port": port}, {"image": image}))
+                _BOOT, {"radio": radio, "port": port}, before))
             return data
         return _run("bootscreen.preview", go)
 
-    def _plan(self, kind, params, files):
-        plan_id = self.store.create(kind, params, files)
+    def _plan(self, kind, params, before):
+        plan_id = self.store.create(kind, params, before)
         return {"plan_id": plan_id,
                 "plan_expires_in_seconds": self.store.ttl,
                 "plan_note": "single use; valid only while the input files "
@@ -231,14 +245,19 @@ class Tools:
             image = plan.files["image"][0]
             csv = plan.files["csv"][0]
             radio, port = plan.params["radio"], plan.params["port"]
-            label = radio or os.path.splitext(os.path.basename(image))[0]
-            backup_dir = plan.params["backup_dir"] or os.path.dirname(image)
-            backup_path = os.path.join(backup_dir, radio_io.backup_name(
-                label, radio_io.backup_timestamp()))
+            backup_path = os.path.join(
+                plan.params["backup_dir"],
+                radio_io.backup_name(_backup_label(radio, image),
+                                     radio_io.backup_timestamp()))
             # Exactly `program --confirm`, backup always on.
-            return program_service.program_channels(
+            data = program_service.program_channels(
                 image, csv, radio=radio, port=port, confirm=True,
                 dry_run=False, backup=True, backup_path=backup_path)
+            data["summary"] = (
+                "wrote %d channel(s) to %s via %s (image %s)" % (
+                    data["written"], radio or "image file",
+                    port or "no port", image))
+            return data
         return _run("program.write", go)
 
     def upload_image(self, plan_id):
@@ -246,14 +265,13 @@ class Tools:
 
         def go():
             plan = self.store.consume(plan_id, _UPLOAD)
+            image = plan.files["image"][0]
             data = upload.cmd_upload(_ns(
                 radio=plan.params["radio"], port=plan.params["port"],
-                image=plan.files["image"][0], confirm=True))
-            data["backup"] = None
-            data["backup_note"] = (
-                "a raw restore has no pre-write backup: reading the radio "
-                "first is not possible in the same session. Keep the image "
-                "you are restoring from.")
+                image=image, confirm=True))
+            data.update(_backup_fields(plan.files))
+            data["summary"] = "uploaded image %s to %s via %s" % (
+                image, plan.params["radio"], plan.params["port"])
             return data
         return _run("upload.write", go)
 
@@ -262,9 +280,15 @@ class Tools:
 
         def go():
             plan = self.store.consume(plan_id, _BOOT)
-            return bootscreen.cmd_upload(_ns(
+            image = plan.files["image"][0]
+            data = bootscreen.cmd_upload(_ns(
                 radio=plan.params["radio"], port=plan.params["port"],
-                image=plan.files["image"][0], confirm=True))
+                image=image, confirm=True))
+            data.update(_backup_fields(plan.files))
+            data["summary"] = ("uploaded boot-screen image %s to %s via %s"
+                               % (image, plan.params["radio"],
+                                  plan.params["port"]))
+            return data
         return _run("bootscreen.upload", go)
 
     def config_set(self, file, name, value):
@@ -285,6 +309,68 @@ class Tools:
             result["old"] = preview["old"]
             return result
         return _run("config.set", go)
+
+
+MAX_BACKUP_AGE_SECONDS = 30 * 60
+
+
+def _backup_label(radio, image):
+    return radio or os.path.splitext(os.path.basename(image))[0]
+
+
+def _check_backup_dir(backup_dir, image, radio):
+    """The backup folder must exist, be writable and not hold the file."""
+    bdir = os.path.realpath(
+        backup_dir or os.path.dirname(os.path.realpath(image)))
+    if not os.path.isdir(bdir):
+        raise output.CliError("backup_dir %r is not a directory" % bdir,
+                              code="usage")
+    if not os.access(bdir, os.W_OK):
+        raise output.CliError("backup_dir %r is not writable" % bdir,
+                              code="usage")
+    planned = os.path.join(bdir, radio_io.backup_name(
+        _backup_label(radio, image), radio_io.backup_timestamp()))
+    if os.path.lexists(planned):
+        raise output.CliError(
+            "the planned backup file %r already exists; wait a second or "
+            "choose another backup_dir" % planned, code="usage")
+    return bdir
+
+
+def _need_backup_image(backup_image):
+    if not backup_image:
+        raise output.CliError(
+            "backup_image is required: run `download` first and pass the "
+            "file it saved", code="usage")
+
+
+def _check_backup_image(radio, image, backup_image):
+    """A raw write needs a recent download of this radio as its restore point.
+
+    The backup must be a different file from the image being written, load
+    as the same radio model, and have been saved in the last 30 minutes.
+    """
+    rclass = radio_io.resolve_radio_class(radio)
+    radio_io.require_image_matches(rclass, backup_image)
+    if os.path.realpath(backup_image) == os.path.realpath(image) or (
+            os.path.exists(image) and
+            os.path.samefile(backup_image, image)):
+        raise output.CliError(
+            "backup_image must be a different file from the image being "
+            "uploaded", code="usage")
+    age = time.time() - os.path.getmtime(backup_image)
+    if age > MAX_BACKUP_AGE_SECONDS:
+        raise output.CliError(
+            "backup_image is %d minutes old; run `download` again so the "
+            "backup is from the last 30 minutes" % (age // 60),
+            code="usage")
+
+
+def _backup_fields(files):
+    return {"backup": files["backup_image"][0],
+            "backup_source": "radio_download",
+            "backup_note": ("a download of the radio taken before this "
+                            "write, in a separate port session")}
 
 
 def _copy_backup(path):

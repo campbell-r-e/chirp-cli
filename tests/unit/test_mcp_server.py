@@ -21,6 +21,7 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 try:
     import mcp  # noqa: F401
@@ -40,7 +41,7 @@ WRITES = {"program_write", "upload_image", "bootscreen_upload",
 PLAN_ONLY = {"program_write", "upload_image", "bootscreen_upload"}
 FORBIDDEN = ("args", "argv", "flag", "command", "cmd", "extra", "options",
              "backup", "confirm", "restore", "force", "overwrite")
-ALLOWED_BACKUP_PARAMS = {"backup_dir"}      # a directory, never an on/off
+ALLOWED_BACKUP_PARAMS = {"backup_dir", "backup_image"}   # paths, never on/off
 
 
 def _tools():
@@ -125,6 +126,26 @@ class TestServerSurface(unittest.TestCase):
         self.assertNotIn("no-backup", text.replace(
             "'--no-backup': True", ""))
 
+    def test_errors_set_is_error_and_keep_the_json_body(self):
+        srv, _t = _tools()
+        bad = asyncio.run(srv.call_tool(
+            "program_write", {"plan_id": "does-not-exist"}))
+        self.assertTrue(bad.is_error)
+        body = json.loads(bad.content[0].text)
+        self.assertEqual(body["status"], "error")
+        self.assertEqual(body["command"], "program.write")
+        self.assertEqual(body["error"]["code"], "usage")
+        good = asyncio.run(srv.call_tool("radios_list", {"vendor": "zzzz"}))
+        self.assertFalse(good.is_error)
+        self.assertEqual(json.loads(good.content[0].text)["status"], "ok")
+
+    def test_restore_previews_require_a_backup_image(self):
+        _srv, tools = _tools()
+        for name in ("upload_image_preview", "bootscreen_preview"):
+            schema = tools[name].input_schema
+            self.assertIn("backup_image", schema["required"], name)
+            self.assertIn("download", tools[name].description, name)
+
     def test_stdio_server_starts_and_lists_tools(self):
         """Real stdio handshake in a subprocess; no tool is called."""
         code = (
@@ -146,3 +167,19 @@ class TestServerSurface(unittest.TestCase):
                 os.path.dirname(os.path.abspath(__file__)))))
         self.assertEqual(out.stdout.strip(), str(len(READ_ONLY | WRITES)),
                          out.stderr)
+
+
+class TestLauncher(unittest.TestCase):
+    def test_without_the_extra_prints_install_hint_and_exits_1(self):
+        from chirp.mcp_server import launcher
+        import io
+        err = io.StringIO()
+        with mock.patch.dict(sys.modules, {"mcp": None}):
+            for name in list(sys.modules):
+                if name == "chirp.mcp_server.server" or \
+                        name.startswith("mcp."):
+                    del sys.modules[name]
+            with mock.patch.object(sys, "stderr", err):
+                self.assertEqual(launcher.main(), 1)
+        self.assertIn("warble[mcp]", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())

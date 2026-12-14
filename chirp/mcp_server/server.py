@@ -30,11 +30,11 @@ Not yet live-tested against a real radio.
 
 from typing import Literal
 
-try:                                    # mcp 2.x
-    from mcp.server.mcpserver import MCPServer  # type: ignore[attr-defined]
-except ImportError:                     # mcp 1.x
-    from mcp.server.fastmcp import FastMCP as MCPServer  # type: ignore
-from mcp.types import ToolAnnotations
+import functools
+import json
+
+from mcp.server.mcpserver import MCPServer
+from mcp.types import CallToolResult, TextContent, ToolAnnotations
 
 from chirp.mcp_server.tools import Tools
 
@@ -42,8 +42,9 @@ INSTRUCTIONS = (
     "Tools for backing up and programming amateur/GMRS radios. Writing to a "
     "radio needs a preview first: call program_dry_run (or "
     "upload_image_preview / bootscreen_preview), show the user the result, "
-    "then call the matching write tool with only the plan_id. Backups are "
-    "always taken and never overwrite an existing file.")
+    "then call the matching write tool with only the plan_id. Raw restores "
+    "and boot-screen uploads need a fresh `download` of the radio as their "
+    "backup first. Backups never overwrite an existing file.")
 
 _READ = ToolAnnotations(read_only_hint=True, destructive_hint=False,
                         idempotent_hint=True, open_world_hint=False)
@@ -61,13 +62,28 @@ _WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=True,
 _DESTRUCTIVE = "DESTRUCTIVE: "
 
 
+def _as_result(envelope):
+    """Success: the envelope dict. Failure: the same JSON with isError set."""
+    if envelope.get("status") == "ok":
+        return envelope
+    return CallToolResult(
+        content=[TextContent(type="text", text=json.dumps(envelope))],
+        is_error=True)
+
+
 def build_server(tools=None):
     """Create the server with every tool registered (``tools`` for tests)."""
     t = tools or Tools()
     mcp = MCPServer("warble", instructions=INSTRUCTIONS)
 
     def tool(annotations, description):
-        return mcp.tool(annotations=annotations, description=description)
+        def deco(func):
+            @functools.wraps(func)
+            def wrapper(*args, **kwargs):
+                return _as_result(func(*args, **kwargs))
+            return mcp.tool(annotations=annotations,
+                            description=description)(wrapper)
+        return deco
 
     # ---- read-only -------------------------------------------------
 
@@ -143,24 +159,31 @@ def build_server(tools=None):
                  "image. Validates and diffs; writes nothing. Returns a "
                  "plan_id (valid about 10 minutes, single use, bound to the "
                  "exact image and CSV contents) for program_write. "
-                 "backup_dir is where the pre-write backup goes (default: "
-                 "next to the image).")
+                 "backup_dir is where the pre-write backup goes (must "
+                 "exist and be writable; default: next to the image).")
     def program_dry_run(image: str, csv: str, radio: str | None = None,
                         port: str | None = None,
                         backup_dir: str | None = None) -> dict:
         return t.program_dry_run(image, csv, radio, port, backup_dir)
 
     @tool(_READ, "Preview restoring a raw .img to a radio (validates the "
-                 "image; opens no port). Returns a plan_id for "
-                 "upload_image.")
-    def upload_image_preview(radio: str, port: str, image: str) -> dict:
-        return t.upload_image_preview(radio, port, image)
+                 "image; opens no port). REQUIRES backup_image: first run "
+                 "`download` (its own port session) and pass the file it "
+                 "saved; it must be the same radio model, saved in the last "
+                 "30 minutes, and not the image being uploaded. Returns a "
+                 "plan_id for upload_image.")
+    def upload_image_preview(radio: str, port: str, image: str,
+                             backup_image: str) -> dict:
+        return t.upload_image_preview(radio, port, image, backup_image)
 
     @tool(_READ, "Preview a boot-screen upload (validates and scales the "
-                 "picture; opens no port). Returns a plan_id for "
-                 "bootscreen_upload.")
-    def bootscreen_preview(radio: str, port: str, image: str) -> dict:
-        return t.bootscreen_preview(radio, port, image)
+                 "picture; opens no port). REQUIRES backup_image: first run "
+                 "`download` (its own port session) and pass the file it "
+                 "saved; it must be the same radio model, saved in the last "
+                 "30 minutes. Returns a plan_id for bootscreen_upload.")
+    def bootscreen_preview(radio: str, port: str, image: str,
+                           backup_image: str) -> dict:
+        return t.bootscreen_preview(radio, port, image, backup_image)
 
     # ---- writes (approve every time) --------------------------------
 
@@ -177,14 +200,15 @@ def build_server(tools=None):
     @tool(_WRITE, _DESTRUCTIVE + (
         "OVERWRITES THE RADIO with a raw image "
         "(restore). Takes only the plan_id from "
-        "upload_image_preview. No pre-write backup is possible "
-        "for a raw restore."))
+        "upload_image_preview, which required a recent download of the "
+        "radio as the backup. The result echoes a one-line summary."))
     def upload_image(plan_id: str) -> dict:
         return t.upload_image(plan_id)
 
     @tool(_WRITE, _DESTRUCTIVE + (
         "WRITES A BOOT-SCREEN IMAGE TO THE RADIO. "
-        "Takes only the plan_id from bootscreen_preview."))
+        "Takes only the plan_id from bootscreen_preview, which required a "
+        "recent download of the radio as the backup."))
     def bootscreen_upload(plan_id: str) -> dict:
         return t.bootscreen_upload(plan_id)
 
@@ -199,8 +223,7 @@ def build_server(tools=None):
 
 
 def main():
-    server = build_server()
-    server.run("stdio")
+    build_server().run("stdio")
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ nothing here can open a real port."""
 import os
 import shutil
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -33,6 +34,8 @@ from chirp.mcp_server import plans, tools
 
 IMG = os.path.join(os.path.dirname(__file__), '..', 'images',
                    'Baofeng_UV-5R.img')
+IMG_5RM = os.path.join(os.path.dirname(__file__), '..', 'images',
+                       'Baofeng_5RM.img')
 MODEL = "Baofeng_UV-5R"
 BOOT_MODEL = "Baofeng_5RM"
 
@@ -70,6 +73,11 @@ class McpBase(base.BaseTest):
             rclass, 'sync_in', fake_sync_in).start()
         self.img = self.path('cur.img')
         shutil.copy(IMG, self.img)
+        # a fresh `download` of each radio, the restore point for raw writes
+        self.dl = self.path('dl.img')
+        shutil.copy(IMG, self.dl)
+        self.dl_5rm = self.path('dl5rm.img')
+        shutil.copy(IMG_5RM, self.dl_5rm)
 
     def path(self, name):
         return os.path.join(self.tempdir, name)
@@ -240,6 +248,9 @@ class TestProgramWrite(McpBase):
             "warble-backup-"))
         self.assertEqual(d["backup_source"], "input_image")
         self.assertIn("not a fresh read", d["backup_note"])
+        self.assertIn("2 channel(s)", d["summary"])
+        self.assertIn(MODEL, d["summary"])
+        self.assertIn("loop://", d["summary"])
 
     def test_happy_path_image_only(self):
         self.prop = self.csv(146520000)
@@ -321,26 +332,30 @@ class TestProgramWrite(McpBase):
 
 class TestUploadAndBootscreen(McpBase):
     def test_upload_image_happy_path(self):
-        pv = self.ok(self.tools.upload_image_preview(MODEL, "loop://",
-                                                     self.img))
+        pv = self.ok(self.tools.upload_image_preview(
+            MODEL, "loop://", self.img, self.dl))
         self.assertTrue(pv["dry_run"])
+        self.assertEqual(pv["backup_source"], "radio_download")
+        self.assertEqual(pv["backup"], os.path.realpath(self.dl))
         self.sync_out.assert_not_called()
         d = self.ok(self.tools.upload_image(pv["plan_id"]))
         self.assertTrue(d["uploaded"])
         self.sync_out.assert_called_once()
-        self.assertIsNone(d["backup"])
-        self.assertTrue(d["backup_note"])
+        self.assertEqual(d["backup"], os.path.realpath(self.dl))
+        self.assertEqual(d["backup_source"], "radio_download")
+        self.assertIn(MODEL, d["summary"])
+        self.assertIn("loop://", d["summary"])
 
     def test_upload_image_guards(self):
         self.err(self.tools.upload_image("nope"))
         pid = self.ok(self.tools.upload_image_preview(
-            MODEL, "loop://", self.img))["plan_id"]
+            MODEL, "loop://", self.img, self.dl))["plan_id"]
         with open(self.img, 'ab') as f:
             f.write(b'x')
         self.err(self.tools.upload_image(pid), "validation")
         shutil.copy(IMG, self.img)
         pid = self.ok(self.tools.upload_image_preview(
-            MODEL, "loop://", self.img))["plan_id"]
+            MODEL, "loop://", self.img, self.dl))["plan_id"]
         self.clock.now += 700
         self.err(self.tools.upload_image(pid), "usage")
         self.sync_out.assert_not_called()
@@ -348,7 +363,7 @@ class TestUploadAndBootscreen(McpBase):
 
     def test_upload_preview_rejects_mismatched_image(self):
         self.err(self.tools.upload_image_preview(
-            BOOT_MODEL, "loop://", self.img), "usage")
+            BOOT_MODEL, "loop://", self.img, self.dl_5rm), "usage")
 
     def bmp(self):
         p = self.path('logo.bmp')
@@ -358,13 +373,16 @@ class TestUploadAndBootscreen(McpBase):
 
     def test_bootscreen_happy_path(self):
         pv = self.ok(self.tools.bootscreen_preview(
-            BOOT_MODEL, "loop://", self.bmp()))
+            BOOT_MODEL, "loop://", self.bmp(), self.dl_5rm))
+        self.assertEqual(pv["backup_source"], "radio_download")
         self.assertEqual(pv["bytes"], 160 * 128 * 2)
         with mock.patch.object(baofeng_uv17Pro,
                                "_upload_boot_screen") as up:
             self.open_serial.assert_not_called()
             d = self.ok(self.tools.bootscreen_upload(pv["plan_id"]))
         self.assertTrue(d["uploaded"])
+        self.assertEqual(d["backup"], os.path.realpath(self.dl_5rm))
+        self.assertIn("logo.bmp", d["summary"])
         up.assert_called_once()
 
     def test_bootscreen_guards(self):
@@ -372,13 +390,176 @@ class TestUploadAndBootscreen(McpBase):
                                "_upload_boot_screen") as up:
             self.err(self.tools.bootscreen_upload("nope"))
             pid = self.ok(self.tools.bootscreen_preview(
-                BOOT_MODEL, "loop://", self.bmp()))["plan_id"]
+                BOOT_MODEL, "loop://", self.bmp(), self.dl_5rm))["plan_id"]
             with open(self.path('logo.bmp'), 'wb') as f:
                 f.write(_make_bmp(10, 10))
             self.err(self.tools.bootscreen_upload(pid), "validation")
             self.err(self.tools.bootscreen_upload(pid), "usage")
         up.assert_not_called()
         self.open_serial.assert_not_called()
+
+
+class TestRestoreBackupRequired(McpBase):
+    """A raw restore or boot-screen upload needs a recent radio download."""
+
+    def previews(self, backup):
+        return [
+            self.tools.upload_image_preview(MODEL, "loop://", self.img,
+                                            backup),
+            self.tools.bootscreen_preview(MODEL, "loop://", self.img,
+                                          backup)]
+
+    def assert_refused(self, results, code="usage"):
+        for r in results:
+            self.err(r, code)
+        self.assertEqual(self.tools.store._plans, {})
+        self.open_serial.assert_not_called()
+        self.sync_out.assert_not_called()
+
+    def test_missing_backup_refused(self):
+        self.assert_refused(self.previews(None))
+        self.assert_refused(self.previews(""))
+        self.assert_refused(self.previews(self.path("nope.img")),
+                            "not_found")
+
+    def test_stale_backup_refused(self):
+        old = time.time() - 31 * 60
+        os.utime(self.dl, (old, old))
+        results = self.previews(self.dl)
+        self.assertIn("minutes old", results[0]["error"]["message"])
+        self.assert_refused(results)
+
+    def test_backup_just_inside_window_accepted(self):
+        recent = time.time() - 29 * 60
+        os.utime(self.dl, (recent, recent))
+        self.ok(self.tools.upload_image_preview(
+            MODEL, "loop://", self.img, self.dl))
+
+    def test_mismatched_backup_refused(self):
+        self.assert_refused(self.previews(self.dl_5rm))
+
+    def test_garbage_backup_refused(self):
+        bad = self.path("bad.img")
+        with open(bad, "wb") as f:
+            f.write(b"not a radio image")
+        self.assert_refused(self.previews(bad))
+
+    def test_backup_same_file_as_image_refused(self):
+        self.assert_refused(self.previews(self.img))
+        link = self.path("link.img")
+        os.symlink(self.img, link)
+        self.assert_refused(self.previews(link))
+
+    def test_backup_changed_after_preview_refused(self):
+        pid = self.ok(self.tools.upload_image_preview(
+            MODEL, "loop://", self.img, self.dl))["plan_id"]
+        with open(self.dl, "ab") as f:
+            f.write(b"x")
+        e = self.err(self.tools.upload_image(pid), "validation")
+        self.assertEqual(e["details"][0]["reason"], "file_changed")
+        self.sync_out.assert_not_called()
+        self.open_serial.assert_not_called()
+
+    def test_boot_backup_changed_after_preview_refused(self):
+        bmp = self.path("logo.bmp")
+        with open(bmp, "wb") as f:
+            f.write(_make_bmp(40, 40))
+        pid = self.ok(self.tools.bootscreen_preview(
+            BOOT_MODEL, "loop://", bmp, self.dl_5rm))["plan_id"]
+        with open(self.dl_5rm, "ab") as f:
+            f.write(b"x")
+        with mock.patch.object(baofeng_uv17Pro,
+                               "_upload_boot_screen") as up:
+            self.err(self.tools.bootscreen_upload(pid), "validation")
+        up.assert_not_called()
+
+
+class TestHashBeforePreview(McpBase):
+    """A file changing while a preview runs must not yield a plan."""
+
+    def test_program_dry_run_input_changed_during_preview(self):
+        prop = self.csv(146520000)
+        real = tools.program_service.program_channels
+
+        def mutate(*a, **k):
+            out = real(*a, **k)
+            self.csv(446000000, name='prop.csv')
+            return out
+        with mock.patch.object(tools.program_service, 'program_channels',
+                               mutate):
+            e = self.err(self.tools.program_dry_run(self.img, prop, MODEL,
+                                                    "loop://"),
+                         "validation")
+        self.assertEqual(e["details"][0]["reason"], "file_changed")
+        self.assertEqual(self.tools.store._plans, {})
+
+    def test_upload_preview_input_changed_during_preview(self):
+        from chirp.cli.commands import upload
+        real = upload.cmd_upload
+
+        def mutate(args):
+            out = real(args)
+            with open(self.dl, "ab") as f:
+                f.write(b"x")
+            return out
+        with mock.patch.object(upload, 'cmd_upload', mutate):
+            self.err(self.tools.upload_image_preview(
+                MODEL, "loop://", self.img, self.dl), "validation")
+        self.assertEqual(self.tools.store._plans, {})
+
+    def test_bootscreen_preview_input_changed_during_preview(self):
+        from chirp.cli.commands import bootscreen
+        bmp = self.path("logo.bmp")
+        with open(bmp, "wb") as f:
+            f.write(_make_bmp(40, 40))
+        real = bootscreen.cmd_upload
+
+        def mutate(args):
+            out = real(args)
+            with open(bmp, "wb") as f:
+                f.write(_make_bmp(41, 41))
+            return out
+        with mock.patch.object(bootscreen, 'cmd_upload', mutate):
+            self.err(self.tools.bootscreen_preview(
+                BOOT_MODEL, "loop://", bmp, self.dl_5rm), "validation")
+        self.assertEqual(self.tools.store._plans, {})
+
+
+class TestBackupDirChecked(McpBase):
+    def dry(self, backup_dir):
+        return self.tools.program_dry_run(
+            self.img, self.csv(146520000), MODEL, "loop://", backup_dir)
+
+    def test_missing_dir_refused(self):
+        self.err(self.dry(self.path("nodir")), "usage")
+        self.assertEqual(self.tools.store._plans, {})
+
+    def test_file_instead_of_dir_refused(self):
+        self.err(self.dry(self.img), "usage")
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid")
+                                         and os.geteuid() == 0),
+                     "needs a non-root POSIX user")
+    def test_unwritable_dir_refused(self):
+        ro = self.path("ro")
+        os.mkdir(ro, 0o500)
+        self.addCleanup(os.chmod, ro, 0o700)
+        self.err(self.dry(ro), "usage")
+
+    def test_unwritable_dir_refused_via_access(self):
+        with mock.patch.object(tools.os, "access", return_value=False):
+            self.err(self.dry(self.tempdir), "usage")
+
+    def test_existing_planned_backup_name_refused(self):
+        with mock.patch.object(radio_io, 'backup_timestamp',
+                               return_value="T"):
+            clash = self.path(radio_io.backup_name(MODEL, "T"))
+            open(clash, "wb").close()
+            self.err(self.dry(self.tempdir), "usage")
+
+    def test_good_dir_accepted_and_reported(self):
+        d = self.ok(self.dry(self.tempdir))
+        self.assertEqual(d["backup_dir"], os.path.realpath(self.tempdir))
 
 
 class TestConfigSet(McpBase):
@@ -402,7 +583,8 @@ class TestConfigSet(McpBase):
         self.err(self.tools.config_set(self.img, "basic.beep", "maybe"),
                  "validation")
         self.assertEqual(open(self.img, 'rb').read(), before)
-        self.assertEqual(os.listdir(self.tempdir), ['cur.img'])
+        self.assertEqual(sorted(os.listdir(self.tempdir)),
+                         ['cur.img', 'dl.img', 'dl5rm.img'])
 
 
 class TestPlanStore(unittest.TestCase):
@@ -412,9 +594,11 @@ class TestPlanStore(unittest.TestCase):
         with tempfile.NamedTemporaryFile() as f:
             f.write(b'a')
             f.flush()
-            pid = store.create("k", {}, {"f": f.name})
+            pid = store.create("k", {}, store.snapshot({"f": f.name}))
             clock.now += 11
-            store.create("k", {}, {"f": f.name})     # purges the old one
+            store.create("k", {}, store.snapshot({"f": f.name}))
+            # ...which purged the old one
             self.assertEqual(len(store._plans), 1)
+            self.assertGreaterEqual(len(pid), 20)
             with self.assertRaises(plans.PlanError):
                 store.consume(pid, "k")

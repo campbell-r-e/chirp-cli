@@ -66,14 +66,28 @@ class PlanStore:
         self._clock = clock
         self._plans = {}
 
-    def create(self, kind, params, files):
-        """Register a plan; ``files`` maps a name to a path to hash now."""
-        hashed = {}
-        for name, path in files.items():
-            path = os.path.realpath(path)
-            hashed[name] = (path, file_sha256(path))
+    @staticmethod
+    def snapshot(files):
+        """Hash ``files`` (name -> path) now. Take this BEFORE previewing."""
+        return {name: (os.path.realpath(path),
+                       file_sha256(os.path.realpath(path)))
+                for name, path in files.items()}
+
+    def create(self, kind, params, before):
+        """Register a plan from a :meth:`snapshot` taken before the preview.
+
+        The files are hashed again here; if any differ from the snapshot,
+        something changed while the preview ran and no plan is issued.
+        """
+        for name, (path, digest) in before.items():
+            if file_sha256(path) != digest:
+                raise PlanError(
+                    "%s changed while the preview ran (%s); run the "
+                    "preview again" % (name, path), code="validation",
+                    reason="file_changed")
+        hashed = dict(before)
         self._purge()
-        plan_id = secrets.token_hex(8)
+        plan_id = secrets.token_urlsafe(16)
         self._plans[plan_id] = Plan(kind, dict(params), hashed, self._clock())
         return plan_id
 
