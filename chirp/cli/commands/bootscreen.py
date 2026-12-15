@@ -29,6 +29,7 @@ import os
 from chirp import errors
 from chirp.cli import radio_io
 from chirp.cli.output import CliError
+from chirp.services import verify as verify_service
 
 LOG = logging.getLogger("warble")
 
@@ -159,4 +160,7 @@ def cmd_upload(args):
         radio_io.close_serial(pipe)
 
     summary["uploaded"] = True
+    # The driver can only send a boot screen, not read one back.
+    summary["verify"] = verify_service.skipped(
+        "radio cannot read back boot screen")
     return summary

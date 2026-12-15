@@ -195,7 +195,11 @@ def build_server(tools=None):
         "from program_dry_run, after the user has seen the "
         "preview. A timestamped backup is always taken first and "
         "never overwrites a file. The backup is a copy of the "
-        "input image, not a fresh read of the radio."))
+        "input image, not a fresh read of the radio. The radio is then "
+        "read back and compared; the result has a `verify` object. "
+        "Report verify.status to the user; a mismatch is an error, and "
+        "`unreadable` means the write is unconfirmed (power-cycle and "
+        "`download`)."))
     def program_write(plan_id: str) -> dict:
         return t.program_write(plan_id)
 
@@ -203,7 +207,9 @@ def build_server(tools=None):
         "OVERWRITES THE RADIO with a raw image "
         "(restore). Takes only the plan_id from "
         "upload_image_preview, which required a recent download of the "
-        "radio as the backup. The result echoes a one-line summary."))
+        "radio as the backup. The radio is read back and compared; the "
+        "result has a `verify` object (a mismatch is an error, "
+        "`unreadable` means unconfirmed). Echoes a one-line summary."))
     def upload_image(plan_id: str) -> dict:
         return t.upload_image(plan_id)
 

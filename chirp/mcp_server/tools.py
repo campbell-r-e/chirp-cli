@@ -299,7 +299,8 @@ class Tools:
             # Exactly `program --confirm`, backup always on.
             data = program_service.program_channels(
                 image, csv, radio=radio, port=port, confirm=True,
-                dry_run=False, backup=True, backup_path=backup_path)
+                dry_run=False, backup=True, backup_path=backup_path,
+                verify=True)
             data["summary"] = (
                 "wrote %d channel(s) to %s via %s (image %s)" % (
                     data["written"], radio or "image file",
@@ -315,7 +316,7 @@ class Tools:
             image = plan.files["image"][0]
             data = upload.cmd_upload(_ns(
                 radio=plan.params["radio"], port=plan.params["port"],
-                image=image, confirm=True))
+                image=image, confirm=True, no_verify=False))
             data.update(_backup_fields(plan.files))
             data["summary"] = "uploaded image %s to %s via %s" % (
                 image, plan.params["radio"], plan.params["port"])

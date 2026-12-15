@@ -95,6 +95,8 @@ $ warble program my-radio.img new.csv --radio Baofeng_5RM --port /dev/ttyUSB0 --
 Before writing, warble saves a timestamped backup
 (`warble-backup-<model>-<time>.img`). The backup is a copy of `my-radio.img`,
 so download a fresh image first if you changed the radio by hand since.
+Warble then reads the radio back and checks that the write landed (`verify` in
+the result; `--no-verify` skips it).
 
 ### Restore a backup
 
