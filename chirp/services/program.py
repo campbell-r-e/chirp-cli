@@ -39,6 +39,7 @@ from chirp import chirp_common, errors, import_logic
 from chirp.cli import radio_io
 from chirp.cli.output import CliError
 from chirp.services import errors as service_errors
+from chirp.services import verify as verify_service
 
 Destination = collections.namedtuple(
     "Destination", ["radio", "is_hardware", "label"])
@@ -201,7 +202,7 @@ def _take_backup(dst, label, backup_path, when):
 def program_channels(current, proposed, *, radio=None, port=None,
                      confirm=False, dry_run=False, backup=True,
                      backup_path=None, when=None,
-                     acknowledge_no_restore=False):
+                     acknowledge_no_restore=False, verify=True):
     """Validate, diff, back up and write ``proposed`` channels.
 
     :param current: path of the current radio image
@@ -213,6 +214,8 @@ def program_channels(current, proposed, *, radio=None, port=None,
     :param backup_path: explicit backup path (never overwritten)
     :param when: timestamp for the default backup name
     :param acknowledge_no_restore: required to write hardware with no backup
+    :param verify: after a hardware write, read the radio back and compare
+        (image-file writes never read back)
     :returns: the result dict (dry-run preview or write summary)
     """
     if port and confirm and not dry_run and not backup \
@@ -257,8 +260,15 @@ def program_channels(current, proposed, *, radio=None, port=None,
     except Exception as e:
         raise service_errors.HardwareError(
             "write failed: %s" % e, details=details)
+    verify_result = verify_service.skipped(
+        "image file write; there is no radio to read back")
     if dest.is_hardware:
         _write_hardware(dst, port, details)
+        if verify:
+            verify_result = verify_service.readback(
+                dst, [m.number for m in plan], port)
+        else:
+            verify_result = verify_service.skipped("--no-verify")
     else:
         # Persist edits back to the image, atomically.
         try:
@@ -268,7 +278,19 @@ def program_channels(current, proposed, *, radio=None, port=None,
             err.details = details
             raise err
 
-    result = {"written": len(plan), "backup": backup_file, "diff": diff}
+    if verify_result["status"] == "mismatch":
+        raise service_errors.HardwareError(
+            "the write completed, but verification found %d difference(s) "
+            "between what was written and what the radio holds. Do not "
+            "assume the radio is programmed correctly; restore from the "
+            "backup if needed" % len(verify_result["mismatches"]),
+            details=details + verify_service.mismatch_details(
+                verify_result))
+
+    result = {"written": len(plan), "backup": backup_file, "diff": diff,
+              "verify": verify_result}
+    if verify_result["status"] == "unreadable":
+        result["warning"] = verify_result["warning"]
     if backup_file:
         result["backup_source"] = "input_image"
         result["backup_note"] = (

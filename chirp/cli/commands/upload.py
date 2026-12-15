@@ -23,6 +23,7 @@ restore a known-good backup. Requires ``--confirm``.
 from chirp import chirp_common
 from chirp.cli import radio_io
 from chirp.cli.output import CliError
+from chirp.services import verify as verify_service
 
 
 def register(sub):
@@ -34,6 +35,9 @@ def register(sub):
     p.add_argument("-i", "--image", required=True, help="Source .img path")
     p.add_argument("--confirm", action="store_true",
                    help="Required to actually write to the radio")
+    p.add_argument("--no-verify", action="store_true",
+                   help="Skip the read-back after the upload (default: read "
+                        "the radio back and compare every memory slot)")
     p.set_defaults(func=cmd_upload, command_path="upload")
 
 
@@ -58,4 +62,21 @@ def cmd_upload(args):
                        code="hardware")
     finally:
         radio_io.close_serial(pipe)
-    return {"uploaded": True, "image": args.image, "radio": args.radio}
+    if getattr(args, "no_verify", False):
+        verify = verify_service.skipped("--no-verify")
+    else:
+        verify = verify_service.readback(
+            radio, verify_service.all_slots(radio), args.port)
+    if verify["status"] == "mismatch":
+        raise CliError(
+            "the upload completed, but verification found %d difference(s) "
+            "between the image and what the radio holds. Do not assume the "
+            "radio is programmed correctly" % len(verify["mismatches"]),
+            code="hardware",
+            details=[{"image": args.image, "radio": args.radio}]
+            + verify_service.mismatch_details(verify))
+    result = {"uploaded": True, "image": args.image, "radio": args.radio,
+              "verify": verify}
+    if verify["status"] == "unreadable":
+        result["warning"] = verify["warning"]
+    return result

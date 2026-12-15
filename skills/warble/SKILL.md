@@ -117,8 +117,19 @@ Do these in order. Stop and report if any step returns a non-zero exit code.
    point is the `download` from step 2, so make sure it was taken right before
    this write. Report both files to the user.
 
-8. **Verify (optional).** `download` again to a fresh image and `channels list`
-   it to confirm the channels landed.
+8. **Report the read-back.** A hardware `program` or `upload` reads the radio
+   back and returns `data.verify.status`. Tell the user the status every time:
+   - `ok`: the write is confirmed (`checked` slots matched).
+   - exit `4` with "verification found differences": the write is **not**
+     good. Never call a mismatch a success; show `error.details` (slot, field,
+     wrote, read) and the backup path, and offer to restore.
+   - `unreadable` (exit `0`, plus `data.warning`): the write finished but is
+     unconfirmed. Ask the user to power-cycle the radio, then `download` and
+     `channels list` to confirm; do not say it is verified.
+   - `skipped`: say it was not verified (`--no-verify`, an image file, or a
+     boot screen the radio cannot read back).
+   The MCP `program_write` and `upload_image` always verify; report their
+   `verify` object the same way. Do not pass `--no-verify` unless the user asks.
 
 ## Reading results
 

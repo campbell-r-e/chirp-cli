@@ -66,9 +66,21 @@ class McpBase(base.BaseTest):
         self.open_serial = mock.patch.object(
             radio_io, 'open_serial', return_value=self.pipe).start()
         rclass = directory.get_radio(MODEL)
-        self.sync_out = mock.patch.object(rclass, 'sync_out').start()
+        self.sent = os.path.join(self.tempdir, 'sent.img')
+        self.sent_ready = False
+
+        def fake_sync_out(radio):
+            # What the radio now holds: exactly what was sent.
+            radio.save_mmap(self.sent)
+            self.sent_ready = True
+        self.sync_out = mock.patch.object(
+            rclass, 'sync_out', autospec=True,
+            side_effect=fake_sync_out).start()
 
         def fake_sync_in(radio):
+            if self.sent_ready:
+                radio.load_mmap(self.sent)
+                return
             # The radio's "current state": differs from the file on disk
             # (cur.img) by one channel, as a real download would.
             radio.load_mmap(IMG)

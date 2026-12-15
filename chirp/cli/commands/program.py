@@ -46,6 +46,13 @@ def register(sub):
                    dest="no_restore_ack",
                    help="Acknowledge that a hardware write with --no-backup "
                         "leaves no restore point")
+    p.add_argument("--no-verify", action="store_true",
+                   help="Skip the read-back after a hardware write. By "
+                        "default the radio is read back in a new session "
+                        "and compared with what was written; a difference "
+                        "exits 4, and an unreadable radio exits 0 with "
+                        "verify.status=unreadable and a warning (power-cycle "
+                        "the radio and run `download` to confirm)")
     p.add_argument("--backup",
                    help="Explicit backup file path. The backup is a copy of "
                         "the input image, not a fresh read of the radio; an "
@@ -62,6 +69,7 @@ def cmd_program(args):
             args.current, args.proposed, radio=args.radio, port=args.port,
             confirm=args.confirm, dry_run=args.dry_run,
             backup=not args.no_backup, backup_path=args.backup,
-            when=args.when, acknowledge_no_restore=args.no_restore_ack)
+            when=args.when, acknowledge_no_restore=args.no_restore_ack,
+            verify=not args.no_verify)
     except service_errors.ServiceError as e:
         raise output.cli_error(e)
