@@ -73,6 +73,25 @@ _STANDARD_OFFSET_HZ = (
     ((902_000_000, 928_000_000), 25_000_000),
 )
 
+# Band-plan repeater offsets, used when a row states none: (lo_hz, hi_hz,
+# offset_hz) over the repeater sub-bands only. Simplex and calling
+# frequencies (146.52, 223.5, 446.0, 52.525, 29.6 ...) fall outside every
+# range, so they stay simplex.
+_BANDPLAN_OFFSETS = (
+    (145_100_000, 145_500_000, -600_000),
+    (146_000_000, 146_395_000, 600_000),
+    (146_600_000, 146_995_000, -600_000),
+    (147_000_000, 147_395_000, 600_000),
+    (223_850_000, 225_000_000, -1_600_000),
+    (442_000_000, 445_000_000, 5_000_000),
+    (447_000_000, 450_000_000, 5_000_000),
+    (440_000_000, 442_000_000, 5_000_000),
+    (53_010_000, 53_990_000, -1_000_000),
+    (51_000_000, 51_990_000, -1_000_000),
+    (29_620_000, 29_680_000, -100_000),
+    (927_000_000, 928_000_000, -25_000_000),
+)
+
 # Row kinds, from most to least trustworthy.
 CLUB = "club"                  # a club's own page, or the owner, says so
 COORDINATOR = "coordinator"    # only the state's repeater coordinator lists it
@@ -116,13 +135,23 @@ def _write_cache(path, data):
     os.replace(tmp, path)
 
 
+def _stale(cached, path, reason):
+    """The ``stale`` record for a cache used because ``reason`` happened."""
+    age = max(0.0, time.time() - os.path.getmtime(path))
+    return {"reason": reason, "cache_age_hours": round(age / 3600, 1)}
+
+
 def fetch_json(url, cache_name, missing_message=None):
-    """Return the parsed JSON object at ``url``, using the on-disk cache.
+    """Return ``(data, stale)`` for the JSON object at ``url``.
 
     A cache younger than :data:`MAX_AGE_SECONDS` is used as is. Otherwise the
     server is asked with ``If-None-Match``: ``304`` reuses (and refreshes) the
-    cache, ``200`` replaces it. If the server cannot be reached or refuses,
-    an older cache is still better than nothing and is used.
+    cache, ``200`` replaces it. If the server cannot be reached, refuses, or
+    sends bad JSON, an older cache is still better than nothing and is used.
+
+    ``stale`` is ``None`` for current data. When an old cache had to be used
+    instead, it is ``{"reason", "cache_age_hours"}`` with ``reason`` one of
+    ``network_error``, ``http_error`` or ``invalid_json``.
 
     :raises errors.NotFoundError: on a 404 (``missing_message`` if given).
     :raises errors.NetworkError: on any other failure with no cache to use.
@@ -132,7 +161,7 @@ def fetch_json(url, cache_name, missing_message=None):
     if cached is not None:
         age = time.time() - os.path.getmtime(path)
         if 0 <= age < MAX_AGE_SECONDS:
-            return cached
+            return cached, None
 
     headers = {"User-Agent": user_agent(), "Accept": "application/json"}
     if cached is not None and cached.get("_etag"):
@@ -142,30 +171,30 @@ def fetch_json(url, cache_name, missing_message=None):
     except requests.exceptions.RequestException as e:
         LOG.warning("could not reach %s: %s", SITE, e)
         if cached is not None:
-            return cached
+            return cached, _stale(cached, path, "network_error")
         raise errors.NetworkError("could not reach %s: %s" % (SITE, e))
 
     if resp.status_code == 304 and cached is not None:
         os.utime(path, None)
-        return cached
+        return cached, None
     if resp.status_code == 404:
         raise errors.NotFoundError(missing_message or "not found: %s" % url)
     if resp.status_code != 200:
         if cached is not None:
-            return cached
+            return cached, _stale(cached, path, "http_error")
         raise errors.NetworkError(
             "%s returned HTTP %s for %s" % (SITE, resp.status_code, url))
     try:
         data = resp.json()
     except ValueError as e:
         if cached is not None:
-            return cached
+            return cached, _stale(cached, path, "invalid_json")
         raise errors.NetworkError("%s sent invalid JSON: %s" % (SITE, e))
     if not isinstance(data, dict):
         raise errors.NetworkError("%s sent an unexpected response" % SITE)
     data["_etag"] = resp.headers.get("ETag")
     _write_cache(path, data)
-    return data
+    return data, None
 
 
 def county_slug(county):
@@ -200,6 +229,14 @@ def _city(value):
 
 def _standard_offset(freq_hz):
     for (lo, hi), off in _STANDARD_OFFSET_HZ:
+        if lo <= freq_hz <= hi:
+            return off
+    return None
+
+
+def bandplan_offset(freq_hz):
+    """The band-plan repeater offset for ``freq_hz``, or None (simplex)."""
+    for lo, hi, off in _BANDPLAN_OFFSETS:
         if lo <= freq_hz <= hi:
             return off
     return None
@@ -251,7 +288,8 @@ def _modes(value):
 def _row(**kw):
     row = {"call": "", "city": "", "freq": None, "offset": None,
            "enc": (None, None), "dec": (None, None), "modes": {"FM"},
-           "kind": CLUB, "source": "", "status": None}
+           "kind": CLUB, "source": "", "status": None,
+           "mode_stated": False, "inferred": False}
     row.update(kw)
     return row
 
@@ -272,7 +310,8 @@ def listing_row(item):
     return _row(call=str(item.get("callsign") or "").strip(),
                 city=_city(item.get("city")), freq=freq, offset=off,
                 enc=_tone(item.get("encode")), dec=_tone(item.get("decode")),
-                modes=_modes(item.get("mode")), kind=kind, source=source)
+                modes=_modes(item.get("mode")), kind=kind, source=source,
+                mode_stated=bool(item.get("mode")))
 
 
 def county_row(item, coordinated):
@@ -295,7 +334,7 @@ def county_row(item, coordinated):
     return _row(call=str(call).strip(), city=(item.get("city") or "").strip(),
                 freq=freq, offset=off, enc=_tone(item.get("tone")),
                 modes=_modes(item.get("mode")), kind=kind, source=source,
-                status=status or None)
+                status=status or None, mode_stated=bool(item.get("mode")))
 
 
 def statewide_rows(data):
@@ -306,18 +345,40 @@ def statewide_rows(data):
     return [listing_row(i) for i in items if isinstance(i, dict)]
 
 
+def _fill_missing(row, other):
+    """Fill what ``row`` lacks from ``other`` (a row for the same machine)."""
+    for key in ("call", "city"):
+        if not row[key]:
+            row[key] = other[key]
+    if row["enc"] == (None, None):
+        row["enc"] = other["enc"]
+    if row["dec"] == (None, None):
+        row["dec"] = other["dec"]
+    if row["offset"] is None:
+        row["offset"] = other["offset"]
+    if not row["mode_stated"] and other["mode_stated"]:
+        row["modes"], row["mode_stated"] = other["modes"], True
+
+
 def county_rows(data):
-    """County rows, club/owner ones first, coordinator duplicates dropped."""
+    """County rows, club/owner ones first.
+
+    A coordinator record for a frequency a club row already has is not added
+    as a second channel; it fills in whatever the club row lacks instead.
+    """
     rows = [county_row(i, False) for i in data.get("repeaters") or []
             if isinstance(i, dict)]
-    seen = {r["freq"] for r in rows if r["freq"]}
+    by_freq = {r["freq"]: r for r in rows if r["freq"]}
     for i in (data.get("coordinated") or {}).get("repeaters") or []:
         if not isinstance(i, dict):
             continue
         r = county_row(i, True)
-        if r["freq"] and r["freq"] in seen:
+        if r["freq"] and r["freq"] in by_freq:
+            _fill_missing(by_freq[r["freq"]], r)
             continue
         rows.append(r)
+        if r["freq"]:
+            by_freq[r["freq"]] = r
     return rows
 
 
@@ -339,6 +400,8 @@ def _comment(row):
         parts.append("unconfirmed")
     elif row["kind"] == COORDINATOR:
         parts.append("coordinator listing")
+    if row["inferred"]:
+        parts.append("offset inferred")
     return "; ".join(p for p in parts if p)
 
 
@@ -362,8 +425,12 @@ def row_to_memory(row, mode):
     return m
 
 
-def build_memories(rows, bands=None, modes=None, confirmed_only=False):
+def build_memories(rows, bands=None, modes=None, confirmed_only=False,
+                   used=None):
     """Filter ``rows`` and convert them.
+
+    Rows with no offset get the band-plan offset (``inferred`` is set on
+    them). ``used``, if given, receives the rows that became channels.
 
     :returns: ``(memories, skipped, sources)`` where ``skipped`` is a
         ``{reason: count}`` dict for rows that could not be used, and
@@ -389,7 +456,13 @@ def build_memories(rows, bands=None, modes=None, confirmed_only=False):
             continue
         if modes and mode not in modes:
             continue
+        if row["offset"] is None:
+            off = bandplan_offset(row["freq"])
+            if off is not None:
+                row["offset"], row["inferred"] = off, True
         m = row_to_memory(row, mode)
+        if used is not None:
+            used.append(row)
         m.number = len(memories)
         memories.append(m)
         sources[row["source"]] += 1
@@ -415,8 +488,11 @@ def indianahamradio_to_csv(*, output, county=None, bands=None, modes=None,
         confirms; drops coordinator-only and unconfirmed listings.
     :returns: the CSV harvest dict plus ``source``, ``scope``, ``county``,
         ``confirmed_only``, ``generated``, ``credit``, ``sources``,
-        ``skipped_rows`` (rows that could not be used), ``skipped_reasons``
-        and ``offset_unknown``.
+        ``skipped_rows`` (rows that could not be used), ``skipped_reasons``,
+        ``offset_inferred`` (offset taken from the band plan),
+        ``offset_unknown`` (no offset and not inferable: saved simplex) and
+        ``stale`` (plus ``stale_reason`` and ``cache_age_hours`` when an old
+        cache was used because the site could not be read).
     :raises errors.NetworkError: the site could not be read.
     :raises errors.NotFoundError: unknown county, or nothing matched.
     """
@@ -427,21 +503,22 @@ def indianahamradio_to_csv(*, output, county=None, bands=None, modes=None,
                 "unknown mode %r (known: %s)" % (m, ", ".join(MODES)))
     if county:
         slug = county_slug(county)
-        data = fetch_json(
+        data, stale = fetch_json(
             "%s/counties/%s.json" % (BASE_URL, slug), "county-%s.json" % slug,
             missing_message="unknown Indiana county %r" % county)
         rows = county_rows(data)
         credit = [{"source": SITE, "terms": data.get("terms")}]
         scope = "county"
     else:
-        data = fetch_json("%s/listingExport.json" % BASE_URL,
-                          "listingExport.json")
+        data, stale = fetch_json("%s/listingExport.json" % BASE_URL,
+                                 "listingExport.json")
         rows = statewide_rows(data)
         credit = data.get("_credit") or []
         scope = "statewide"
 
+    used = []
     memories, skipped, sources = build_memories(
-        rows, bands or [], modes, confirmed_only)
+        rows, bands or [], modes, confirmed_only, used)
     if not memories:
         raise errors.NotFoundError(
             "no repeaters matched (%d rows read, %d unusable)" % (
@@ -460,6 +537,11 @@ def indianahamradio_to_csv(*, output, county=None, bands=None, modes=None,
         "sources": sources,
         "skipped_rows": sum(skipped.values()),
         "skipped_reasons": skipped,
+        "offset_inferred": sum(1 for r in used if r["inferred"]),
         "offset_unknown": offset_unknown(memories),
+        "stale": stale is not None,
     })
+    if stale:
+        result["stale_reason"] = stale["reason"]
+        result["cache_age_hours"] = stale["cache_age_hours"]
     return result

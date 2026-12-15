@@ -186,6 +186,33 @@ class TestReadOnlyTools(McpBase):
         self.assertEqual(kw["modes"], ["FM"])
         self.assertTrue(kw["confirmed_only"])
 
+    def test_query_indianahamradio_carries_stale_and_inference(self):
+        import json as _json
+        import requests
+        from chirp.services import indianahamradio as iha
+        with open(os.path.join(os.path.dirname(__file__),
+                               'iha-listing.json')) as f:
+            listing = _json.load(f)
+        resp = mock.Mock(status_code=200, headers={})
+        resp.json.return_value = listing
+        cache = self.path('iha-cache')
+        os.makedirs(cache)
+        with mock.patch.object(iha, 'cache_dir', return_value=cache):
+            with mock.patch('requests.get', return_value=resp):
+                d = self.ok(self.tools.query_indianahamradio(
+                    self.path('a.csv')))
+            self.assertFalse(d["stale"])
+            self.assertEqual(d["offset_inferred"], 3)
+            old = time.time() - 40 * 3600
+            os.utime(os.path.join(cache, 'listingExport.json'), (old, old))
+            with mock.patch('requests.get', side_effect=(
+                    requests.exceptions.ConnectionError("down"))):
+                d = self.ok(self.tools.query_indianahamradio(
+                    self.path('b.csv')))
+        self.assertTrue(d["stale"])
+        self.assertEqual(d["stale_reason"], "network_error")
+        self.assertGreater(d["cache_age_hours"], 39)
+
     def test_query_indianahamradio_refuses_overwrite(self):
         open(self.path('y.csv'), 'w').close()
         with mock.patch(

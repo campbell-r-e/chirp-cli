@@ -186,6 +186,27 @@ class TestCountyRows(IhaBase):
         self.assertEqual(by_freq[444450000]["enc"], ("DTCS", 465))
         self.assertEqual(by_freq[444450000]["offset"], 5000000)
 
+    def test_club_row_is_filled_from_coordinator_row(self):
+        data = json.loads(json.dumps(self.county))
+        club = [r for r in data["repeaters"] if r["freq"] == "146.730"][0]
+        club.update({"tone": "", "offset": ""})
+        club.pop("call", None)
+        club.pop("irc", None)
+        rows = [r for r in iha.county_rows(data) if r["freq"] == 146730000]
+        self.assertEqual(len(rows), 1)
+        r = rows[0]
+        self.assertEqual(r["kind"], iha.CLUB)
+        self.assertEqual(r["enc"], ("Tone", 127.3))      # from coordinator
+        self.assertEqual(r["offset"], -600000)
+        self.assertEqual(r["call"], "WB9HXG")
+
+    def test_club_values_win_over_coordinator(self):
+        data = json.loads(json.dumps(self.county))
+        club = [r for r in data["repeaters"] if r["freq"] == "146.730"][0]
+        club["tone"] = "100.0"
+        r = [r for r in iha.county_rows(data) if r["freq"] == 146730000][0]
+        self.assertEqual(r["enc"], ("Tone", 100.0))
+
     def test_off_air_rows_are_skipped(self):
         mems, skipped, _ = iha.build_memories(iha.county_rows(self.county))
         self.assertEqual(skipped, {"off_air": 1})
@@ -220,6 +241,57 @@ class TestFilters(IhaBase):
         self.assertEqual({m.mode for m in mems}, {"DMR"})
 
 
+class TestInferredOffset(IhaBase):
+    CASES = [
+        (145210000, -600000), (146010000, 600000), (146390000, 600000),
+        (146640000, -600000), (146940000, -600000), (147000000, 600000),
+        (147330000, 600000), (223920000, -1600000), (441825000, 5000000),
+        (444375000, 5000000), (448000000, 5000000), (53190000, -1000000),
+        (29660000, -100000), (927012500, -25000000),
+    ]
+    SIMPLEX = [146520000, 146400000, 147500000, 223500000, 446000000,
+               52525000, 29600000, 145000000, 1293500000]
+
+    def build(self, freq, offset=None):
+        row = iha.listing_row({"callsign": "T1ST", "frequency": freq,
+                               "offset": offset})
+        used = []
+        mems, _, _ = iha.build_memories([row], used=used)
+        return mems[0], used[0]
+
+    def test_inferred_from_band_plan(self):
+        for freq, off in self.CASES:
+            m, row = self.build(freq)
+            self.assertEqual(
+                (m.duplex, m.offset),
+                ("+" if off > 0 else "-", abs(off)), freq)
+            self.assertTrue(row["inferred"], freq)
+            self.assertIn("offset inferred", m.comment)
+
+    def test_simplex_and_out_of_range_not_inferred(self):
+        for freq in self.SIMPLEX:
+            m, row = self.build(freq)
+            self.assertEqual(m.duplex, "", freq)
+            self.assertFalse(row["inferred"], freq)
+            self.assertNotIn("inferred", m.comment)
+
+    def test_stated_offset_is_never_replaced(self):
+        m, row = self.build(145210000, offset=-100000)
+        self.assertEqual((m.duplex, m.offset), ("-", 100000))
+        self.assertFalse(row["inferred"])
+
+    def test_counts_in_result(self):
+        self.get([FakeResponse(self.listing)])
+        out, data = self.run_cli()
+        self.assertEqual(data["offset_inferred"], 3)
+        inferred = [m for m in self.memories(out).values()
+                    if "offset inferred" in m.comment]
+        self.assertEqual(len(inferred), 3)
+        k9mrt = [m for m in self.memories(out).values()
+                 if m.name == "K9MRT"][0]
+        self.assertEqual((k9mrt.duplex, k9mrt.offset), ("-", 600000))
+
+
 class TestFetch(IhaBase):
     URL = iha.BASE_URL + "/listingExport.json"
 
@@ -244,7 +316,7 @@ class TestFetch(IhaBase):
         path = os.path.join(self.cache, "listingExport.json")
         old = time.time() - iha.MAX_AGE_SECONDS - 60
         os.utime(path, (old, old))
-        data = iha.fetch_json(self.URL, "listingExport.json")
+        data, _ = iha.fetch_json(self.URL, "listingExport.json")
         self.assertEqual(g.call_args.kwargs["headers"]["If-None-Match"],
                          '"v1"')
         self.assertEqual(len(data["rows"]), len(self.listing["rows"]))
@@ -257,7 +329,7 @@ class TestFetch(IhaBase):
         iha.fetch_json(self.URL, "listingExport.json")
         path = os.path.join(self.cache, "listingExport.json")
         os.utime(path, (1, 1))
-        data = iha.fetch_json(self.URL, "listingExport.json")
+        data, _ = iha.fetch_json(self.URL, "listingExport.json")
         self.assertEqual(len(data["rows"]), 2)
 
     def test_stale_cache_used_when_server_unreachable(self):
@@ -265,7 +337,7 @@ class TestFetch(IhaBase):
                   requests.exceptions.ConnectionError("down")])
         iha.fetch_json(self.URL, "listingExport.json")
         os.utime(os.path.join(self.cache, "listingExport.json"), (1, 1))
-        data = iha.fetch_json(self.URL, "listingExport.json")
+        data, _ = iha.fetch_json(self.URL, "listingExport.json")
         self.assertEqual(len(data["rows"]), len(self.listing["rows"]))
 
     def test_corrupt_cache_is_refetched(self):
@@ -275,6 +347,35 @@ class TestFetch(IhaBase):
         iha.fetch_json(self.URL, "listingExport.json")
         self.assertEqual(g.call_count, 1)
         self.assertNotIn("If-None-Match", g.call_args.kwargs["headers"])
+
+    def _stale_case(self, failure):
+        self.get([FakeResponse(self.listing), failure])
+        iha.fetch_json(self.URL, "listingExport.json")
+        old = time.time() - 30 * 3600
+        os.utime(os.path.join(self.cache, "listingExport.json"), (old, old))
+        data, stale = iha.fetch_json(self.URL, "listingExport.json")
+        self.assertEqual(len(data["rows"]), len(self.listing["rows"]))
+        self.assertAlmostEqual(stale["cache_age_hours"], 30.0, delta=0.2)
+        return stale["reason"]
+
+    def test_stale_reasons(self):
+        self.assertEqual(self._stale_case(
+            requests.exceptions.ConnectionError("down")), "network_error")
+
+    def test_stale_on_http_error(self):
+        self.assertEqual(self._stale_case(FakeResponse(None, status=503)),
+                         "http_error")
+
+    def test_stale_on_bad_json(self):
+        self.assertEqual(self._stale_case(FakeResponse(None)),
+                         "invalid_json")
+
+    def test_current_data_is_not_stale(self):
+        self.get([FakeResponse(self.listing)])
+        _, stale = iha.fetch_json(self.URL, "listingExport.json")
+        self.assertIsNone(stale)
+        _, stale = iha.fetch_json(self.URL, "listingExport.json")   # cached
+        self.assertIsNone(stale)
 
     def test_county_slug(self):
         self.assertEqual(iha.county_slug("St. Joseph"), "stjoseph")
@@ -294,7 +395,9 @@ class TestCli(IhaBase):
                          {"invalid_frequency": 1, "unsupported_mode": 1})
         self.assertEqual(data["credit"], self.listing["_credit"])
         self.assertTrue(data["sources"])
-        self.assertEqual(data["offset_unknown"], 2)
+        self.assertEqual(data["offset_inferred"], 3)
+        self.assertEqual(data["offset_unknown"], 0)
+        self.assertFalse(data["stale"])
         # round trips through the generic CSV loader
         self.assertEqual(len(self.memories(out)), data["count"])
 
@@ -308,6 +411,35 @@ class TestCli(IhaBase):
         self.assertIn("Indiana Repeater Council", data["credit"][0]["terms"])
         self.assertTrue(all(144e6 <= m.freq <= 148e6
                             for m in self.memories(out).values()))
+
+    def test_stale_cache_is_flagged_in_result_and_warned(self):
+        self.get([FakeResponse(self.listing)])
+        self.run_cli()
+        old = time.time() - 50 * 3600
+        os.utime(os.path.join(self.cache, "listingExport.json"), (old, old))
+        self.get([requests.exceptions.ConnectionError("down")])
+        out = self.out("stale.csv")
+        args = self.parser.parse_args(
+            ["query", "indianahamradio", "-o", out])
+        with mock.patch("sys.stderr") as err:
+            data = args.func(args)
+        self.assertTrue(data["stale"])
+        self.assertEqual(data["stale_reason"], "network_error")
+        self.assertAlmostEqual(data["cache_age_hours"], 50.0, delta=0.2)
+        warned = "".join(c.args[0] for c in err.write.call_args_list)
+        self.assertIn("warning", warned)
+        self.assertIn("network_error", warned)
+
+    def test_no_human_warning_in_json_mode(self):
+        self.get([FakeResponse(self.listing)])
+        self.run_cli()
+        old = time.time() - 50 * 3600
+        os.utime(os.path.join(self.cache, "listingExport.json"), (old, old))
+        self.get([requests.exceptions.ConnectionError("down")])
+        with mock.patch("sys.stderr") as err:
+            _, data = self.run_cli()
+        self.assertTrue(data["stale"])
+        err.write.assert_not_called()
 
     def test_confirmed_only_flag(self):
         self.get([FakeResponse(self.listing)])

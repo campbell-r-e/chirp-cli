@@ -87,8 +87,11 @@ Do these in order. Stop and report if any step returns a non-zero exit code.
    `data.skipped` (D-STAR/DV rows that can't be stored in plain CSV).
    For Indiana, `query indianahamradio [--county NAME] [--bands 2m,70cm]
    [--confirmed-only] -o repeaters.csv` is a second source with the same
-   output; check `data.skipped_rows` and `data.offset_unknown` (no stated
-   offset, saved as simplex) and prefer `--confirmed-only` when unsure.
+   output; check `data.skipped_rows`, `data.offset_inferred` (band-plan offset,
+   marked "offset inferred") and `data.offset_unknown` (saved simplex), and
+   warn the user if `data.stale` is true (old cache used; see
+   `stale_reason`, `cache_age_hours`). A row with no mode is FM. Prefer
+   `--confirmed-only` when unsure.
 
 4. **Add presets (optional).** Merge stock lists (e.g. NOAA weather, GMRS/FRS)
    with `channels merge repeaters.csv --stock "US NOAA Weather Alert" --dedup

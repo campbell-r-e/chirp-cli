@@ -101,10 +101,14 @@ envelope. Options: `--county` (one county; default statewide), `--bands`
 (alias `--band`), `--modes` (`FM,DMR,DN,DV`), `--confirmed-only` (only machines
 a club's own page confirms; drops coordinator-only and unconfirmed listings),
 `-o` (required). Results are cached in `~/.chirp/indianahamradio/` for a day
-and revalidated by ETag. `data` carries `credit`, `sources`, `skipped_rows`
-(rows with no usable frequency, reported off the air, or a mode with no
-channel equivalent) and `offset_unknown` (channels with no stated offset,
-saved as simplex).
+and revalidated by ETag. A row with no mode is taken as FM. A row with no
+offset gets the band-plan offset, marked "offset inferred" in its comment and
+counted in `offset_inferred`; simplex and calling frequencies stay simplex and
+are counted in `offset_unknown`. If the site cannot be read and an old cache
+is used, `data.stale` is `true` with `stale_reason` and `cache_age_hours`
+(and a warning line in non-JSON mode). `data` also carries `credit`,
+`sources` and `skipped_rows` (no usable frequency, reported off the air, or a
+mode with no channel equivalent).
 
 ### `channels` — build and check channel lists offline
 
