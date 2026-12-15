@@ -85,6 +85,10 @@ Do these in order. Stop and report if any step returns a non-zero exit code.
    `query repeaterbook --state <ST> --lat <LAT> --lon <LON> --dist <KM>
    --bands 2m,70cm -o repeaters.csv`. Note `data.count` and any
    `data.skipped` (D-STAR/DV rows that can't be stored in plain CSV).
+   For Indiana, `query indianahamradio [--county NAME] [--bands 2m,70cm]
+   [--confirmed-only] -o repeaters.csv` is a second source with the same
+   output; check `data.skipped_rows` and `data.offset_unknown` (no stated
+   offset, saved as simplex) and prefer `--confirmed-only` when unsure.
 
 4. **Add presets (optional).** Merge stock lists (e.g. NOAA weather, GMRS/FRS)
    with `channels merge repeaters.csv --stock "US NOAA Weather Alert" --dedup

@@ -92,6 +92,20 @@ Options: `--country`, `--state` (required), `--lat`/`--lon`/`--dist` for
 proximity, `--bands`, `--modes`, `--service {amateur,gmrs}`, `--filter`,
 `--open-only`, `--fm-convert`.
 
+```console
+$ warble query indianahamradio --county Delaware --bands 2m,70cm -o delaware.csv
+```
+
+Indiana repeaters from indianahamradio.com, in the same CSV format and JSON
+envelope. Options: `--county` (one county; default statewide), `--bands`
+(alias `--band`), `--modes` (`FM,DMR,DN,DV`), `--confirmed-only` (only machines
+a club's own page confirms; drops coordinator-only and unconfirmed listings),
+`-o` (required). Results are cached in `~/.chirp/indianahamradio/` for a day
+and revalidated by ETag. `data` carries `credit`, `sources`, `skipped_rows`
+(rows with no usable frequency, reported off the air, or a mode with no
+channel equivalent) and `offset_unknown` (channels with no stated offset,
+saved as simplex).
+
 ### `channels` — build and check channel lists offline
 
 ```console

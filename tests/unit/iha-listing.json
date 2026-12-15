@@ -1,0 +1,165 @@
+{
+ "_generated": "2026-12-11",
+ "_about": "The Indiana repeaters this site publishes, in a repeater listing site's import format: machines a club's own page confirms, machines only the state's repeater coordinator lists, and listings only ARTSCIPUB carries (marked unconfirmed). Each row credits its source and lists the linking-system records this site already publishes for it.",
+ "_credit": [
+  {
+   "source": "The clubs' own pages, read by this site's daily club check",
+   "terms": "Each row credits the club's own page, the words it quotes and the day it was read. A club's page is read as any other page, under its robots.txt and terms.",
+   "checked": "2026-12-11"
+  },
+  {
+   "source": "Indiana Repeater Council",
+   "terms": "Credited by name. The fields are the ones this site already publishes from this source, each row linking to its page where the source has one.",
+   "checked": "2026-12-11"
+  },
+  {
+   "source": "ARTSCIPUB (Artsci Publishing)",
+   "terms": "Credited by name. The fields are the ones this site already publishes from this source, each row linking to its page where the source has one.",
+   "checked": "2026-12-11"
+  },
+  {
+   "source": "AllStarLink",
+   "terms": "Credited by name. The fields are the ones this site already publishes from this source, each row linking to its page where the source has one.",
+   "checked": "2026-12-11"
+  },
+  {
+   "source": "D-STAR",
+   "terms": "Credited by name. The fields are the ones this site already publishes from this source, each row linking to its page where the source has one.",
+   "checked": "2026-12-11"
+  },
+  {
+   "source": "DMR",
+   "terms": "Credited by name. The fields are the ones this site already publishes from this source, each row linking to its page where the source has one.",
+   "checked": "2026-12-11"
+  }
+ ],
+ "generated": "2026-12-11",
+ "fields": [
+  "callsign",
+  "city",
+  "decode",
+  "description",
+  "encode",
+  "frequency",
+  "mode",
+  "offset"
+ ],
+ "counts": {
+  "rows": 496,
+  "clubUnconfirmed": 66,
+  "coordinatorOnly": 365,
+  "listingOnly": 47,
+  "held": 2,
+  "gap": "2 items held for the owner, not published."
+ },
+ "rows": [
+  {
+   "callsign": "N9IAA",
+   "city": "Valparaiso, IN USA",
+   "description": "Source: Indiana Repeater Council, Inc., https://www.ircinc.org/?page_id=63, coordinated repeater record.",
+   "encode": 173.8,
+   "frequency": 29640000,
+   "mode": "FM"
+  },
+  {
+   "callsign": "N9UMJ",
+   "city": "Bedford, IN USA",
+   "description": "Source: ARTSCIPUB (Artsci Publishing), http://www.artscipub.com/repeaters/detail.asp?rid=27955, an unconfirmed listing: it may be off the air, moved or out of date, read 2026-12-09.",
+   "encode": 136.5,
+   "frequency": 29680000,
+   "offset": -100000,
+   "unconfirmed": true
+  },
+  {
+   "callsign": "W9EFU",
+   "description": "Source: Clifty Amateur Radio Society, https://w9efu.wordpress.com, “145.170Mhz -0.600MHz Offset 103.5 PL Tone”, read 2026-11-17.",
+   "encode": 103.5,
+   "frequency": 145170000,
+   "offset": -600000
+  },
+  {
+   "callsign": "WC9IN",
+   "city": "Attica, IN USA",
+   "description": "Source: West Central Indiana Amateur Radio, https://www.wc9in.net/repeaters.html, “145.190 MHz −0.6 MHz 88.5 Hz Attica”, read 2026-12-09.",
+   "encode": 88.5,
+   "frequency": 145190000,
+   "offset": -600000,
+   "linked": [
+    {
+     "system": "AllStarLink",
+     "credit": "AllStarLink",
+     "detail": "AllStarLink node 520174 (WC9IN, Attica, IN)",
+     "url": "https://stats.allstarlink.org/stats/520174"
+    },
+    {
+     "system": "AllStarLink",
+     "credit": "AllStarLink",
+     "detail": "AllStarLink node 632893 (WC9IN, Attica, IN)",
+     "url": "https://stats.allstarlink.org/stats/632893"
+    }
+   ]
+  },
+  {
+   "callsign": "K9MRT",
+   "description": "Source: Martin County Amateur Radio Club, https://k9mrt.com/, “145.210”, read 2026-11-17.",
+   "frequency": 145210000
+  },
+  {
+   "callsign": "K9NZF",
+   "city": "Lynn, IN USA",
+   "description": "Source: Indiana Repeater Council, Inc., https://www.ircinc.org/?page_id=63, coordinated repeater record.",
+   "encode": 131.8,
+   "frequency": 927012500,
+   "mode": "FM",
+   "offset": -25000000
+  },
+  {
+   "callsign": "N9ICV",
+   "city": "Osgood, IN USA",
+   "description": "Source: Indiana Repeater Council, Inc., https://www.ircinc.org/?page_id=63, coordinated repeater record.",
+   "frequency": 145380000,
+   "mode": "DMR",
+   "offset": -600000
+  },
+  {
+   "callsign": "K3HTK",
+   "city": "Arcadia, IN USA",
+   "description": "Source: Indiana Repeater Council, Inc., https://www.ircinc.org/?page_id=63, coordinated repeater record.",
+   "frequency": 145260000,
+   "mode": "D-STAR",
+   "offset": -600000
+  },
+  {
+   "callsign": "NF9K",
+   "city": "Noblesville, IN USA",
+   "description": "Source: Indiana Repeater Council, Inc., https://www.ircinc.org/?page_id=63, coordinated repeater record.",
+   "frequency": 145140000,
+   "mode": "P25",
+   "offset": -600000
+  },
+  {
+   "callsign": "W9BUZ",
+   "city": "Portage, IN USA",
+   "description": "Source: Indiana Repeater Council, Inc., https://www.ircinc.org/?page_id=63, coordinated repeater record.",
+   "encode": 131.8,
+   "frequency": 440950000,
+   "mode": "FM/Fusion",
+   "offset": 5000000
+  },
+  {
+   "callsign": "KC9USH",
+   "city": "Newport, IN USA",
+   "description": "Source: Indiana Repeater Council, Inc., https://www.ircinc.org/?page_id=63, coordinated repeater record.",
+   "frequency": 147000000,
+   "mode": "D-STAR",
+   "offset": 600000
+  },
+  {
+   "callsign": "BADFRQ",
+   "description": "Source: Clifty Amateur Radio Society, https://w9efu.wordpress.com, “145.170Mhz -0.600MHz Offset 103.5 PL Tone”, read 2026-11-17.",
+   "encode": 103.5,
+   "frequency": null,
+   "offset": -600000
+  }
+ ]
+}

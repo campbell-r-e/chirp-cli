@@ -71,6 +71,8 @@ $ warble channels merge my-radio.img --add repeaters.csv --add noaa.csv \
     --dedup -o new.csv
 ```
 
+Indiana: `warble query indianahamradio --county Delaware -o delaware.csv`
+
 `--dist` is in kilometers. `warble channels list-stock` shows every stock list
 (FRS/GMRS, MURS, marine, calling frequencies, …). You can also edit `new.csv`
 in a spreadsheet, or with `warble channels set` and `warble channels erase`.
@@ -148,7 +150,7 @@ full path printed above if the app cannot find the command:
 How approvals work:
 
 - **Read tools** (`radios_list`, `radios_detect`, `download`,
-  `query_repeaterbook`, `channels_*`, `config_list`, `config_get`,
+  `query_repeaterbook`, `query_indianahamradio`, `channels_*`, `config_list`, `config_get`,
   `bootscreen_info`, and the previews `program_dry_run`,
   `upload_image_preview`, `bootscreen_preview`) are safe to set to "Always
   allow". Some create a new local file (backups, merged lists); they refuse to

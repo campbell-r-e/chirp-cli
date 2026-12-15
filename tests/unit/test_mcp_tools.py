@@ -172,6 +172,28 @@ class TestReadOnlyTools(McpBase):
                 "Indiana", self.path('x.csv')), "usage")
         q.assert_not_called()
 
+    def test_query_indianahamradio(self):
+        out = self.path('iha.csv')
+        with mock.patch(
+                'chirp.services.indianahamradio.indianahamradio_to_csv',
+                return_value={"output": out, "count": 0}) as q:
+            d = self.ok(self.tools.query_indianahamradio(
+                out, county="Delaware", bands="2m", modes="fm",
+                confirmed_only=True))
+        self.assertEqual(d["count"], 0)
+        kw = q.call_args.kwargs
+        self.assertEqual(kw["county"], "Delaware")
+        self.assertEqual(kw["modes"], ["FM"])
+        self.assertTrue(kw["confirmed_only"])
+
+    def test_query_indianahamradio_refuses_overwrite(self):
+        open(self.path('y.csv'), 'w').close()
+        with mock.patch(
+                'chirp.services.indianahamradio.indianahamradio_to_csv') as q:
+            self.err(self.tools.query_indianahamradio(self.path('y.csv')),
+                     "usage")
+        q.assert_not_called()
+
     def test_channels_list_csv_and_img(self):
         c = self.csv(146520000, 446000000)
         self.assertEqual(self.ok(self.tools.channels_list(c))["count"], 2)
