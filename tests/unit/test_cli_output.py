@@ -88,6 +88,23 @@ class TestEmitter(base.BaseTest):
             emit.ok({"count": 1})
         self.assertEqual(json.loads(buf.getvalue()), {"count": 1})
 
+    def test_human_ok_prints_warning_to_stderr(self):
+        emit = output.Emitter("program", as_json=False)
+        out, errbuf = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(errbuf):
+            emit.ok({"written": 1, "warning": "could not read back"})
+        self.assertEqual(errbuf.getvalue(),
+                         "warning: could not read back\n")
+
+    def test_json_ok_leaves_stderr_alone(self):
+        emit = output.Emitter("program", as_json=True)
+        out, errbuf = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(errbuf):
+            emit.ok({"warning": "could not read back"})
+        self.assertEqual(errbuf.getvalue(), "")
+        self.assertEqual(json.loads(out.getvalue())["data"]["warning"],
+                         "could not read back")
+
     def test_every_code_maps_to_its_documented_exit_code(self):
         expected = {"usage": 2, "validation": 3, "hardware": 4,
                     "network": 5, "not_found": 6, "internal": 1,

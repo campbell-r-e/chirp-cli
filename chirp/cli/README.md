@@ -165,7 +165,8 @@ and compares every written channel (frequency, duplex, offset, tones, mode,
 name, skip, power, empty) with what was sent. The result carries
 `verify: {status, checked, mismatches}`:
 
-- `ok`: the radio holds what was written.
+- `ok`: the written channel fields matched on read-back. Special or extra
+  memories, settings and bank data are not verified.
 - `mismatch`: exit 4 (`hardware`). The write completed but the radio differs;
   `error.details` has the backup path and each `{slot, field, wrote, read}`.
 - `unreadable`: exit 0 with a `warning`. The write is done, but the read-back
