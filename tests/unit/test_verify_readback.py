@@ -304,6 +304,28 @@ class TestCompareErrors(VerifyBase):
         self.assertIn("download", data["warning"])
         self.assert_all_closed()
 
+    def test_error_after_a_mismatch_is_still_a_mismatch(self):
+        self.addCleanup(setattr, verify_service, "compare_slot",
+                        verify_service.compare_slot)
+        calls = []
+
+        def mismatch_then_raise(expected, actual, slot):
+            calls.append(slot)
+            if len(calls) == 1:
+                return [{"slot": slot, "field": "freq",
+                         "wrote": 146520000, "read": 146550000}]
+            raise AttributeError("odd driver attribute")
+        verify_service.compare_slot = mismatch_then_raise
+        with self.assertRaises(CliError) as cm:
+            self.program()
+        err = cm.exception
+        self.assertEqual(err.code, "hardware")
+        self.assertEqual(err.exit_code, EXIT_HARDWARE)
+        mism = [d for d in err.details if "field" in d]
+        self.assertEqual([(m["field"], m["read"]) for m in mism],
+                         [("freq", 146550000)])
+        self.assert_all_closed()
+
 
 class TestMcpVerify(VerifyBase):
     def setUp(self):

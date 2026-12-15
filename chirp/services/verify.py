@@ -126,6 +126,13 @@ def readback(expected, slots, port):
                 mismatches.extend(compare_slot(expected, actual, slot))
         except Exception as e:
             # The write already happened; never surface a traceback now.
+            # A difference already found is still a mismatch: never let a
+            # later compare error downgrade it to a warning.
+            if mismatches:
+                message = getattr(e, "message", None) or str(e)
+                LOG.warning("read-back compare stopped early: %s", message)
+                return {"status": "mismatch", "checked": len(slots),
+                        "mismatches": mismatches, "error": message}
             return _unreadable(e)
     finally:
         radio_io.close_serial(pipe)
