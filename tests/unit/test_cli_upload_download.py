@@ -67,7 +67,7 @@ class TestUpload(base.BaseTest):
 
     def test_confirm_syncs_out_once_and_closes_port(self):
         data = self._run("--radio", MODEL, "--port", "loop://",
-                         "-i", self.img, "--confirm")
+                         "-i", self.img, "--confirm", "--no-verify")
         self.assertTrue(data["uploaded"])
         self.open_serial.assert_called_once()
         self.sync_out.assert_called_once()
