@@ -670,7 +670,16 @@ class TestBackupDirChecked(McpBase):
         self.err(self.dry(ro), "usage")
 
     def test_unwritable_dir_refused_via_access(self):
-        with mock.patch.object(tools.os, "access", return_value=False):
+        real = os.access
+        target = os.path.realpath(self.tempdir)
+
+        def access(path, mode, *args, **kwargs):
+            # tools.os is the real os module, so a blanket patch would
+            # also break every other os.access call made meanwhile
+            if mode == os.W_OK and os.path.realpath(path) == target:
+                return False
+            return real(path, mode, *args, **kwargs)
+        with mock.patch.object(tools.os, "access", access):
             self.err(self.dry(self.tempdir), "usage")
 
     def test_existing_planned_backup_name_refused(self):
