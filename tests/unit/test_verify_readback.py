@@ -325,7 +325,6 @@ class TestMcpVerify(VerifyBase):
         self.assertEqual(d["status"], "error")
         self.assertEqual(d["error"]["code"], "hardware")
 
-
     def test_upload_image_includes_verify(self):
         dl = os.path.join(self.tempdir, 'dl.img')
         self.sent_ready = False
