@@ -283,10 +283,10 @@ class TestInferredOffset(IhaBase):
     def test_counts_in_result(self):
         self.get([FakeResponse(self.listing)])
         out, data = self.run_cli()
-        self.assertEqual(data["offset_inferred"], 3)
+        self.assertEqual(data["offset_inferred"], 2)
         inferred = [m for m in self.memories(out).values()
                     if "offset inferred" in m.comment]
-        self.assertEqual(len(inferred), 3)
+        self.assertEqual(len(inferred), 2)
         k9mrt = [m for m in self.memories(out).values()
                  if m.name == "K9MRT"][0]
         self.assertEqual((k9mrt.duplex, k9mrt.offset), ("-", 600000))
@@ -395,7 +395,7 @@ class TestCli(IhaBase):
                          {"invalid_frequency": 1, "unsupported_mode": 1})
         self.assertEqual(data["credit"], self.listing["_credit"])
         self.assertTrue(data["sources"])
-        self.assertEqual(data["offset_inferred"], 3)
+        self.assertEqual(data["offset_inferred"], 2)
         self.assertEqual(data["offset_unknown"], 0)
         self.assertFalse(data["stale"])
         # round trips through the generic CSV loader

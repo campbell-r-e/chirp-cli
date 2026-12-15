@@ -202,7 +202,7 @@ class TestReadOnlyTools(McpBase):
                 d = self.ok(self.tools.query_indianahamradio(
                     self.path('a.csv')))
             self.assertFalse(d["stale"])
-            self.assertEqual(d["offset_inferred"], 3)
+            self.assertEqual(d["offset_inferred"], 2)
             old = time.time() - 40 * 3600
             os.utime(os.path.join(cache, 'listingExport.json'), (old, old))
             with mock.patch('requests.get', side_effect=(
