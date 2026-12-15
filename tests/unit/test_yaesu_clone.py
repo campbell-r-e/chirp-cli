@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
+from chirp import chirp_common
 from chirp import errors
 from chirp.drivers import ft60
 from chirp.drivers import ft4
@@ -190,20 +191,28 @@ class TestFTM300Freq(unittest.TestCase):
         ftm300d.encode_freq(freq, 446006250)
         self.assertEqual(raw, mmap.get_packed())
 
-    def test_every_625_step(self):
+    def test_fraction_codes_round_trip(self):
         mmap, freq = ftm300d.parse_freq_bytes(b"\x00" * 3)
-        for fine in range(16):
-            hz = 433000000 + fine * 625
+        for code, extra in sorted(ftm300d.FRACTION_HZ.items()):
+            hz = 433000000 + extra
             ftm300d.encode_freq(freq, hz)
+            self.assertEqual(code, int(freq.fine), hz)
             self.assertEqual(hz, ftm300d.decode_freq(freq))
-            self.assertEqual(bytes([fine << 4 | 4, 0x33, 0x00]),
+            self.assertEqual(bytes([code << 4 | 4, 0x33, 0x00]),
                              mmap.get_packed())
 
-    def test_8_33_rounds_down_to_625_step(self):
-        # Airband 8.33 kHz channels do not fit.
+    def test_8_33_airband_round_trip(self):
         mmap, freq = ftm300d.parse_freq_bytes(b"\x00" * 3)
         ftm300d.encode_freq(freq, 118008333)
-        self.assertEqual(118008125, ftm300d.decode_freq(freq))
+        self.assertEqual(0xD, int(freq.fine))
+        self.assertEqual(118008333, ftm300d.decode_freq(freq))
+        self.assertEqual(bytes.fromhex("d1 18 00"), mmap.get_packed())
+
+    def test_unused_fraction_codes_decode_as_zero(self):
+        for code in (1, 7, 9, 15):
+            raw = bytes([code << 4 | 4, 0x33, 0x00])
+            _mmap, freq = ftm300d.parse_freq_bytes(raw)
+            self.assertEqual(433000000, ftm300d.decode_freq(freq), code)
 
     def test_tsql_r_from_adms_rev_tone(self):
         # Dump 31: Tone Mode=REV TONE, byte 5 high nibble 3.
@@ -752,6 +761,54 @@ class TestFTM150Clone(unittest.TestCase):
         self.assertEqual([], pipe.frames)
 
 
+class TestFTM150Frequency(base.RadioTest):
+    VENDOR_MODEL = 'Yaesu_FTM-150'
+
+    def test_16_bit_offset_round_trip(self):
+        mem = chirp_common.Memory(100)
+        mem.freq = 443000000
+        mem.duplex = '-'
+        mem.offset = 15000000
+        self.radio.set_memory(mem)
+        raw = self.radio._memobj.memory[99].get_raw()
+        self.assertEqual(b'\x01\x2c', raw[12:14])
+        self.assertEqual(15000000, self.radio.get_memory(100).offset)
+
+    def test_8_33_khz_fraction_round_trip(self):
+        mem = chirp_common.Memory(100)
+        mem.freq = 118008333
+        mem.mode = 'AM'
+        mem.tuning_step = 8.33
+        self.radio.set_memory(mem)
+        raw = self.radio._memobj.memory[99].get_raw()
+        self.assertEqual(0xD, raw[2] >> 4)
+        self.assertEqual(118008333, self.radio.get_memory(100).freq)
+
+
+class TestFTM150Names(base.RadioTest):
+    VENDOR_MODEL = 'Yaesu_FTM-150'
+
+    def test_layout_word_is_decoded_and_normalized(self):
+        name = self.radio._memobj.names[0]
+        name.text.set_raw(b'APRS!!!!' + b'\xff' * 8)
+        self.radio._memobj.nameflags[0] = 0x0A00
+        mem = self.radio.get_memory(1)
+        self.assertEqual('APRS', mem.name)
+        self.radio.set_memory(mem)
+        self.assertEqual(b'APRS' + b'\xff' * 12,
+                         self.radio._memobj.names[0].get_raw())
+        self.assertEqual(0, int(self.radio._memobj.nameflags[0]))
+
+    def test_home_name_uses_its_layout_word(self):
+        name = self.radio._memobj.home_a_names[1]
+        name.text.set_raw(b'HOME!!!!' + b'\xff' * 8)
+        self.radio._memobj.home_a_nameflags[1] = 0x0A00
+        mem = self.radio.get_memory('Home_A_144')
+        self.assertEqual('HOME', mem.name)
+        self.radio.set_memory(mem)
+        self.assertEqual(0, int(self.radio._memobj.home_a_nameflags[1]))
+
+
 class TestFTM150SqlOverride(base.RadioTest):
     VENDOR_MODEL = 'Yaesu_FTM-150'
 
@@ -830,12 +887,14 @@ class TestFTM150SqlOverride(base.RadioTest):
         self.assertEqual(bytes.fromhex("27 00 00 0e"),
                          self.radio.get_mmap().get_packed()[0x2D2:0x2D6])
 
-    def test_pr_freq_out_of_range_untouched(self):
+    def test_pr_freq_out_of_range_reset(self):
+        # A User CTCSS value CHIRP cannot show is not kept: the write
+        # starts from the template, which has the factory 1500 Hz.
         self._mem.pr_freq = 0
         mem = self.radio.get_memory(1)
         self.assertNotIn("pr_freq", [s.get_name() for s in mem.extra])
         self.radio.set_memory(mem)
-        self.assertEqual(0, int(self._mem.pr_freq))
+        self.assertEqual(15, int(self._mem.pr_freq))
 
 
 class TestFTM150PMG(base.RadioTest):
