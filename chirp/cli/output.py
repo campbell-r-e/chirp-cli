@@ -89,8 +89,14 @@ class Emitter:
                               "command": self.command,
                               "data": data or {}},
                              default=str))
-        elif data is not None:
-            print(_human_default(data))
+        else:
+            if data is not None:
+                print(_human_default(data))
+            # JSON carries the warning inside data; a person at the
+            # terminal needs it where they will see it.
+            warning = data.get("warning") if isinstance(data, dict) else None
+            if warning:
+                print("warning: %s" % warning, file=sys.stderr)
         return EXIT_OK
 
     def fail(self, err):

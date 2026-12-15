@@ -17,7 +17,8 @@
 
 After a successful ``sync_out`` the radio is read in a NEW serial session
 into a fresh radio instance, and each written slot is compared with what was
-sent. Both sides are read through the driver (``get_memory``), so driver
+sent (only the channel fields in ``FIELDS``; special or extra memories,
+settings and bank data are not compared). Both sides are read through the driver (``get_memory``), so driver
 normalization (name truncation, tone rounding) applies equally to both.
 
 The result is a ``verify`` dict::
@@ -27,7 +28,9 @@ The result is a ``verify`` dict::
 
 ``unreadable`` means the read-back session itself failed (some radios, such
 as the UV17Pro/5RM family, may need a power cycle between sessions). The
-write is still done; the caller reports a warning, not an error.
+write is still done; the caller reports a warning, not an error. An
+unexpected exception while comparing (for example an odd driver attribute)
+is reported the same way.
 
 Never prints; never raises for a failed read-back.
 """
@@ -117,8 +120,12 @@ def readback(expected, slots, port):
         except Exception as e:
             return _unreadable(e)
         mismatches = []
-        for slot in slots:
-            mismatches.extend(compare_slot(expected, actual, slot))
+        try:
+            for slot in slots:
+                mismatches.extend(compare_slot(expected, actual, slot))
+        except Exception as e:
+            # The write already happened; never surface a traceback now.
+            return _unreadable(e)
     finally:
         radio_io.close_serial(pipe)
     return {"status": "mismatch" if mismatches else "ok",

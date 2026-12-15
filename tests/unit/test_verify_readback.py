@@ -288,6 +288,23 @@ class TestBootscreenVerify(base.BaseTest):
         pipe.close.assert_called_once()
 
 
+class TestCompareErrors(VerifyBase):
+    def test_unexpected_error_in_compare_is_unreadable(self):
+        self.addCleanup(setattr, verify_service, "compare_slot",
+                        verify_service.compare_slot)
+
+        def odd(expected, actual, slot):
+            raise AttributeError("odd driver attribute")
+        verify_service.compare_slot = odd
+        data = self.program()
+        self.assertEqual(data["written"], 2)
+        self.assertEqual(data["verify"]["status"], "unreadable")
+        self.assertIn("odd driver attribute", data["verify"]["error"])
+        self.assertIn("power-cycle", data["warning"].lower())
+        self.assertIn("download", data["warning"])
+        self.assert_all_closed()
+
+
 class TestMcpVerify(VerifyBase):
     def setUp(self):
         super().setUp()
@@ -349,3 +366,30 @@ class TestMcpVerify(VerifyBase):
         self.assertEqual(d["status"], "ok", d)
         self.assertEqual(d["data"]["verify"]["status"], "ok")
         self.assertEqual(d["data"]["verify"]["checked"], 128)
+
+    def test_upload_image_mismatch_is_error_envelope_with_backup(self):
+        dl = os.path.join(self.tempdir, 'dl.img')
+        self.assertEqual(self.tools.download(MODEL, "loop://", dl)["status"],
+                         "ok")
+        radio = directory.get_radio_by_image(self.img)
+        mem = radio.get_memory(5)
+        mem.empty = False
+        mem.freq = 147000000
+        radio.set_memory(mem)
+        radio.save_mmap(self.img)
+
+        def tamper(r):
+            m = r.get_memory(5)
+            m.freq = 148000000
+            r.set_memory(m)
+        self.tamper = tamper
+        pv = self.tools.upload_image_preview(MODEL, "loop://", self.img, dl)
+        self.assertEqual(pv["status"], "ok", pv)
+        d = self.tools.upload_image(pv["data"]["plan_id"])
+        self.assertEqual(d["status"], "error")
+        self.assertTrue(server._as_result(d).is_error)
+        self.assertEqual(d["error"]["code"], "hardware")
+        details = d["error"]["details"]
+        self.assertEqual(details[0]["backup"], os.path.realpath(dl))
+        self.assertTrue(any(x.get("slot") == 5 and x.get("field") == "freq"
+                            for x in details))

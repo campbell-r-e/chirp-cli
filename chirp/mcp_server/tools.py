@@ -325,9 +325,15 @@ class Tools:
         def go():
             plan = self.store.consume(plan_id, _UPLOAD)
             image = plan.files["image"][0]
-            data = upload.cmd_upload(_ns(
-                radio=plan.params["radio"], port=plan.params["port"],
-                image=image, confirm=True, no_verify=False))
+            try:
+                data = upload.cmd_upload(_ns(
+                    radio=plan.params["radio"], port=plan.params["port"],
+                    image=image, confirm=True, no_verify=False))
+            except output.CliError as e:
+                # The radio was written; tell the caller where the restore
+                # point is, as `program` does.
+                e.details.insert(0, {"backup": plan.files["backup_image"][0]})
+                raise
             data.update(_backup_fields(plan.files))
             data["summary"] = "uploaded image %s to %s via %s" % (
                 image, plan.params["radio"], plan.params["port"])

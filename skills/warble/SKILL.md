@@ -119,7 +119,9 @@ Do these in order. Stop and report if any step returns a non-zero exit code.
 
 8. **Report the read-back.** A hardware `program` or `upload` reads the radio
    back and returns `data.verify.status`. Tell the user the status every time:
-   - `ok`: the write is confirmed (`checked` slots matched).
+   - `ok`: the written channel fields matched on read-back (`checked` slots).
+     Special or extra memories, settings and bank data are not verified, so
+     do not say the whole radio was confirmed.
    - exit `4` with "verification found differences": the write is **not**
      good. Never call a mismatch a success; show `error.details` (slot, field,
      wrote, read) and the backup path, and offer to restore.
