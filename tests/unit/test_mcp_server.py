@@ -32,6 +32,7 @@ from chirp.mcp_server import server  # noqa: E402
 
 READ_ONLY = {
     "radios_list", "radios_detect", "download", "query_repeaterbook",
+    "query_indianahamradio",
     "channels_list", "channels_merge", "channels_validate",
     "channels_list_stock", "channels_import_stock", "config_list",
     "config_get", "bootscreen_info", "program_dry_run",

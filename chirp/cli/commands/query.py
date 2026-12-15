@@ -21,7 +21,10 @@ contract. All the query logic (validation, the do_fetch param schema, the
 memory-harvest/skip rules) lives in the service so the GUI shares it.
 """
 
+import sys
+
 from chirp.services import bands, errors
+from chirp.services import indianahamradio as iha_svc
 from chirp.services import query as query_svc
 from chirp.cli import output
 
@@ -51,6 +54,19 @@ def register(sub):
     rb.add_argument("-o", "--output", required=True, help="Output CSV path")
     rb.set_defaults(func=cmd_repeaterbook, command_path="query.repeaterbook")
 
+    ih = ps.add_parser("indianahamradio",
+                       help="Query indianahamradio.com (Indiana)")
+    ih.add_argument("--county",
+                    help="One Indiana county (default: statewide)")
+    ih.add_argument("--bands", "--band", dest="bands",
+                    help="Comma list, e.g. 2m,70cm")
+    ih.add_argument("--modes", help="Comma list of FM,DMR,DN,DV")
+    ih.add_argument("--confirmed-only", action="store_true",
+                    help="Only machines a club's own page confirms")
+    ih.add_argument("-o", "--output", required=True, help="Output CSV path")
+    ih.set_defaults(func=cmd_indianahamradio,
+                    command_path="query.indianahamradio")
+
 
 def cmd_repeaterbook(args):
     modes = [m.strip().upper() for m in (args.modes or "").split(",")
@@ -72,3 +88,23 @@ def cmd_repeaterbook(args):
             openonly=args.open_only)
     except errors.ServiceError as e:
         raise output.cli_error(e)
+
+
+def cmd_indianahamradio(args):
+    modes = [m.strip().upper() for m in (args.modes or "").split(",")
+             if m.strip()]
+    try:
+        result = iha_svc.indianahamradio_to_csv(
+            output=args.output,
+            county=args.county,
+            bands=bands.parse_bands(args.bands),
+            modes=modes,
+            confirmed_only=args.confirmed_only)
+    except errors.ServiceError as e:
+        raise output.cli_error(e)
+    if result.get("stale") and not args.json:
+        print("warning: indianahamradio.com could not be read (%s); used "
+              "data cached %s hours ago" % (
+                  result["stale_reason"], result["cache_age_hours"]),
+              file=sys.stderr)
+    return result

@@ -116,6 +116,17 @@ def build_server(tools=None):
             state, output_path, country, lat, lon, dist, bands, modes,
             service, text_filter, open_only, fm_convert)
 
+    @tool(_NEW_FILE_NET, "Query indianahamradio.com (Indiana repeaters) and "
+                         "save a NEW channel CSV at output_path (refuses to "
+                         "overwrite). clubs_only keeps only machines a "
+                         "club's own page confirms.")
+    def query_indianahamradio(
+            output_path: str, county: str | None = None,
+            bands: str | None = None, modes: str | None = None,
+            clubs_only: bool = False) -> dict:
+        return t.query_indianahamradio(
+            output_path, county, bands, modes, clubs_only)
+
     @tool(_READ, "List the channels in a CSV or .img file.")
     def channels_list(file: str) -> dict:
         return t.channels_list(file)

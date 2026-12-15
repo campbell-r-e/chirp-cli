@@ -1,0 +1,434 @@
+{
+ "slug": "delaware",
+ "name": "Delaware",
+ "page": "https://indianahamradio.com/counties/delaware/",
+ "generated": "2026-12-12",
+ "terms": "Ours unless an entry says otherwise. Use it freely; see https://indianahamradio.com/data/index.json for per-dataset provenance. The Indiana Repeater Council is the source of its coordination details on the repeater rows (`irc`, and locations marked IRC) and of the `coordinated` list: credit the Council and link to its directory, https://flexweb.ircinc.org/search.html.",
+ "repeaters": [
+  {
+   "freq": "145.19",
+   "mhz": 145.19,
+   "band": "2m",
+   "offset": "-0.6",
+   "tone": "123.0",
+   "mode": "FM",
+   "city": "Gaston",
+   "call": [
+    "KD9SZA"
+   ],
+   "county": "Delaware",
+   "countySlug": "delaware",
+   "owner": "KD9SZA",
+   "source": "owner",
+   "coordinated": false,
+   "ownerConfirmed": "2026-11-06"
+  },
+  {
+   "freq": "146.730",
+   "mhz": 146.73,
+   "band": "2m",
+   "offset": "-0.6",
+   "tone": "127.3",
+   "mode": "FM",
+   "city": "Muncie",
+   "note": "MAARC Net / Muncie Area Wet Net",
+   "county": "Delaware",
+   "countySlug": "delaware",
+   "owner": "Muncie Area Amateur Radio Club (MAARC)",
+   "source": "club",
+   "sources": [
+    "club",
+    "IRC"
+   ],
+   "coordinated": true,
+   "irc": {
+    "call": "WB9HXG",
+    "sponsor": "MAARC",
+    "notes": "O 127.3ers WX"
+   },
+   "loc": {
+    "city": "Muncie",
+    "county": "Delaware",
+    "countySlug": "delaware",
+    "lat": 40.198826,
+    "lon": -85.395059,
+    "source": "IRC",
+    "geoSource": "census"
+   },
+   "checked": {
+    "on": "2026-11-17",
+    "url": "https://www.wb9hxg.net/p/about-maarc.html",
+    "quote": "2 Meters 146.730(-) MHz PL 127.3",
+    "result": "agrees",
+    "lastConfirmedOn": "2026-11-17",
+    "elsewhere": null
+   }
+  },
+  {
+   "freq": "223.920",
+   "mhz": 223.92,
+   "band": "1.25m",
+   "offset": "-1.6",
+   "tone": "",
+   "mode": "FM",
+   "city": "Muncie",
+   "county": "Delaware",
+   "countySlug": "delaware",
+   "owner": "Muncie Area Amateur Radio Club (MAARC)",
+   "source": "club",
+   "sources": [
+    "club",
+    "IRC"
+   ],
+   "coordinated": true,
+   "irc": {
+    "call": "WB9HXG",
+    "sponsor": "MAARC",
+    "notes": "Oes"
+   },
+   "loc": {
+    "city": "Muncie",
+    "county": "Delaware",
+    "countySlug": "delaware",
+    "lat": 40.198826,
+    "lon": -85.395059,
+    "source": "IRC",
+    "geoSource": "census"
+   },
+   "checked": {
+    "on": "2026-11-17",
+    "url": "https://www.wb9hxg.net/p/about-maarc.html",
+    "quote": "1.25 Meters 223.920(-) MHz",
+    "result": "agrees",
+    "lastConfirmedOn": "2026-11-17",
+    "elsewhere": null
+   }
+  },
+  {
+   "freq": "441.825",
+   "mhz": 441.825,
+   "band": "70cm",
+   "offset": "+5.0",
+   "tone": "110.9",
+   "mode": "FM",
+   "city": "Muncie",
+   "county": "Delaware",
+   "countySlug": "delaware",
+   "owner": "EmComm ECI",
+   "source": "club",
+   "sources": [
+    "club",
+    "IRC"
+   ],
+   "coordinated": true,
+   "irc": {
+    "call": "N9CZV",
+    "sponsor": "N9CZV",
+    "notes": "O 110.9ers WX"
+   },
+   "loc": {
+    "city": "Muncie",
+    "county": "Delaware",
+    "countySlug": "delaware",
+    "lat": 40.198826,
+    "lon": -85.395059,
+    "source": "IRC",
+    "geoSource": "census"
+   },
+   "offsetSource": "standard"
+  },
+  {
+   "freq": "444.375",
+   "mhz": 444.375,
+   "band": "70cm",
+   "offset": "+5.0",
+   "tone": "",
+   "mode": "FM",
+   "city": "Muncie",
+   "county": "Delaware",
+   "countySlug": "delaware",
+   "owner": "Muncie Area Amateur Radio Club (MAARC)",
+   "source": "club",
+   "sources": [
+    "club",
+    "IRC"
+   ],
+   "coordinated": true,
+   "irc": {
+    "call": "WB9HXG",
+    "sponsor": "MAARC",
+    "notes": "Oers"
+   },
+   "loc": {
+    "city": "Muncie",
+    "county": "Delaware",
+    "countySlug": "delaware",
+    "lat": 40.198826,
+    "lon": -85.395059,
+    "source": "IRC",
+    "geoSource": "census"
+   },
+   "checked": {
+    "on": "2026-11-17",
+    "url": "https://www.wb9hxg.net/p/about-maarc.html",
+    "quote": "70 Centimeters 444.375(+) MHz",
+    "result": "agrees",
+    "lastConfirmedOn": "2026-11-17",
+    "elsewhere": null
+   }
+  },
+  {
+   "freq": "444.550",
+   "mhz": 444.55,
+   "band": "70cm",
+   "offset": "+5.0",
+   "tone": "110.9",
+   "mode": "FM",
+   "city": "Richmond",
+   "call": [
+    "N9CZV"
+   ],
+   "status": "the club reports this one off the air since July 2025",
+   "county": "Wayne",
+   "countySlug": "wayne",
+   "owner": "Whitewater Valley Amateur Radio Club (N9JM)",
+   "source": "club",
+   "sources": [
+    "club",
+    "IRC"
+   ],
+   "coordinated": true,
+   "irc": {
+    "call": "N9CZV",
+    "sponsor": "N9CZV",
+    "notes": "O 110.9 P25 aersx WX"
+   },
+   "loc": {
+    "city": "Richmond",
+    "county": "Wayne",
+    "countySlug": "wayne",
+    "lat": 39.832086,
+    "lon": -84.890917,
+    "source": "IRC",
+    "geoSource": "census"
+   },
+   "listedOn": [
+    {
+     "name": "Fayette",
+     "slug": "fayette"
+    },
+    {
+     "name": "Franklin",
+     "slug": "franklin"
+    },
+    {
+     "name": "Union",
+     "slug": "union"
+    },
+    {
+     "name": "Wayne",
+     "slug": "wayne"
+    }
+   ],
+   "checked": {
+    "on": "2026-11-17",
+    "url": "https://www.wvarc.org/repeaters",
+    "quote": "444.550+ (offset 5.0)\nPL Tone 110.9",
+    "result": "agrees",
+    "lastConfirmedOn": "2026-11-17",
+    "elsewhere": null
+   }
+  },
+  {
+   "freq": "147.330",
+   "mhz": 147.33,
+   "band": "2m",
+   "offset": "+",
+   "tone": "",
+   "mode": "Fusion",
+   "city": "Burnt Prairie",
+   "county": "Vanderburgh",
+   "countySlug": "vanderburgh",
+   "owner": "Tri-State Amateur Radio Society (W9OG)",
+   "outOfState": true,
+   "coordinated": false,
+   "source": "club",
+   "unplaced": true,
+   "filedByClub": true,
+   "checked": {
+    "on": "2026-11-17",
+    "url": "http://www.w9og.net/repeaters",
+    "quote": "147.330\nYaesu Digital C4FM\nBurnt Prairie IL\nTuesdays 7PM Central\nIndiana Link South Net",
+    "result": "agrees",
+    "lastConfirmedOn": "2026-11-17",
+    "elsewhere": null
+   }
+  },
+  {
+   "freq": "444.450",
+   "mhz": 444.45,
+   "band": "70cm",
+   "offset": "+5",
+   "tone": "DCS 465",
+   "mode": "FM",
+   "city": "NE of Greenfield",
+   "county": "Hancock",
+   "countySlug": "hancock",
+   "owner": "Hancock Amateur Radio Club (W9ATG)",
+   "source": "club",
+   "sources": [
+    "club",
+    "IRC"
+   ],
+   "coordinated": true,
+   "irc": {
+    "call": "W9ATG",
+    "sponsor": "HARC",
+    "notes": "O DCS(465)  L(145.330)ers WX"
+   },
+   "loc": {
+    "city": "Greenfield",
+    "county": "Hancock",
+    "countySlug": "hancock",
+    "lat": 39.793283,
+    "lon": -85.772548,
+    "source": "IRC",
+    "geoSource": "census"
+   },
+   "checked": {
+    "on": "2026-11-17",
+    "url": "https://w9atg.org/",
+    "quote": "444.450 (+) DCS465",
+    "result": "agrees",
+    "lastConfirmedOn": "2026-11-17",
+    "elsewhere": null
+   }
+  }
+ ],
+ "coordinated": {
+  "count": 14,
+  "repeaters": [
+   {
+    "freq": "145.49",
+    "mhz": 145.49,
+    "band": "2m",
+    "offset": "-0.6",
+    "offsetSource": "standard",
+    "tone": "127.3",
+    "call": "K9NZF",
+    "sponsor": "K9NZF Systems",
+    "notes": "O 127.3",
+    "city": "Muncie",
+    "county": "Delaware",
+    "countySlug": "delaware",
+    "lat": 40.198826,
+    "lon": -85.395059,
+    "geoSource": "census"
+   },
+   {
+    "freq": "146.73",
+    "mhz": 146.73,
+    "band": "2m",
+    "offset": "-0.6",
+    "offsetSource": "standard",
+    "tone": "127.3",
+    "call": "WB9HXG",
+    "sponsor": "MAARC",
+    "notes": "O 127.3ers WX",
+    "city": "Muncie",
+    "county": "Delaware",
+    "countySlug": "delaware",
+    "lat": 40.198826,
+    "lon": -85.395059,
+    "geoSource": "census"
+   },
+   {
+    "freq": "146.85",
+    "mhz": 146.85,
+    "band": "2m",
+    "offset": "-0.6",
+    "offsetSource": "standard",
+    "tone": "127.3",
+    "call": "K9NZF",
+    "sponsor": "K9NZF",
+    "notes": "O 127.3",
+    "city": "Muncie",
+    "county": "Delaware",
+    "countySlug": "delaware",
+    "lat": 40.198826,
+    "lon": -85.395059,
+    "geoSource": "census"
+   },
+   {
+    "freq": "223.92",
+    "mhz": 223.92,
+    "band": "1.25m",
+    "offset": "-1.6",
+    "offsetSource": "standard",
+    "tone": "",
+    "call": "WB9HXG",
+    "sponsor": "MAARC",
+    "notes": "Oes",
+    "city": "Muncie",
+    "county": "Delaware",
+    "countySlug": "delaware",
+    "lat": 40.198826,
+    "lon": -85.395059,
+    "geoSource": "census"
+   },
+   {
+    "freq": "224.7",
+    "mhz": 224.7,
+    "band": "1.25m",
+    "offset": "-1.6",
+    "offsetSource": "standard",
+    "tone": "",
+    "call": "K9NZF",
+    "sponsor": "K9NZF Systems",
+    "notes": "O 127.3",
+    "city": "Muncie",
+    "county": "Delaware",
+    "countySlug": "delaware",
+    "lat": 40.198826,
+    "lon": -85.395059,
+    "geoSource": "census"
+   },
+   {
+    "freq": "441.2875",
+    "mhz": 441.2875,
+    "band": "70cm",
+    "offset": "+5.0",
+    "offsetSource": "standard",
+    "tone": "",
+    "call": "W9AMT",
+    "sponsor": "W9AMT",
+    "notes": "O DMR:CC1 x",
+    "city": "Muncie",
+    "county": "Delaware",
+    "countySlug": "delaware",
+    "lat": 40.198826,
+    "lon": -85.395059,
+    "geoSource": "census"
+   },
+   {
+    "freq": "927.7125",
+    "mhz": 927.7125,
+    "band": "33cm",
+    "offset": "-25.0",
+    "offsetSource": "standard",
+    "tone": "151.4",
+    "call": "N9CZV",
+    "sponsor": "N9CZV",
+    "notes": "O 151.4rs",
+    "city": "Muncie",
+    "county": "Delaware",
+    "countySlug": "delaware",
+    "lat": 40.198826,
+    "lon": -85.395059,
+    "geoSource": "census"
+   }
+  ],
+  "note": "Coordinated repeaters are the Indiana Repeater Council's records, credited to the Council (https://flexweb.ircinc.org/search.html); see ircRepeaters.json in the index for the terms. The same applies to the Council details (`irc`, and locations marked IRC) on the club rows above.",
+  "source": "https://flexweb.ircinc.org/search.html"
+ }
+}
