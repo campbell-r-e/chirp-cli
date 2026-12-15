@@ -18,8 +18,9 @@
 After a successful ``sync_out`` the radio is read in a NEW serial session
 into a fresh radio instance, and each written slot is compared with what was
 sent (only the channel fields in ``FIELDS``; special or extra memories,
-settings and bank data are not compared). Both sides are read through the driver (``get_memory``), so driver
-normalization (name truncation, tone rounding) applies equally to both.
+settings and bank data are not compared). Both sides are read through the
+driver (``get_memory``), so driver normalization (name truncation, tone
+rounding) applies equally to both.
 
 The result is a ``verify`` dict::
 
