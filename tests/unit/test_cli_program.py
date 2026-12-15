@@ -138,6 +138,7 @@ class TestCliProgram(base.BaseTest):
         data = self._run_hw(
             [self.img, self._proposed(146520000, 446000000),
              "--radio", MODEL, "--port", "/dev/null", "--confirm",
+             "--no-verify",
              "--backup", os.path.join(self.tempdir, 'b.img')], dst)
         self.assertEqual(data["written"], 2)
         self.assertNotIn('sync_in', self.calls)
@@ -211,7 +212,7 @@ class TestCliProgram(base.BaseTest):
         dst.set_pipe = lambda *a, **k: None
         data = self._run_hw(
             [self.img, self._proposed(146520000), "--radio", MODEL,
-             "--port", "/dev/null", "--confirm",
+             "--port", "/dev/null", "--confirm", "--no-verify",
              "--backup", os.path.join(self.tempdir, 'b.img')], dst)
         self.assertEqual(data["backup_source"], "input_image")
         self.assertIn("not a fresh read", data["backup_note"])
@@ -332,7 +333,8 @@ class TestNoRestoreAck(base.BaseTest):
         dst.set_pipe = lambda *a, **k: None
         args = self.parser.parse_args(
             ["--json", "program", self.img, self.csv, "--radio", MODEL,
-             "--port", "/dev/null", "--confirm", "--no-backup", *extra])
+             "--port", "/dev/null", "--confirm", "--no-backup",
+             "--no-verify", *extra])
         with mock.patch.object(program.radio_io, 'radio_from_image',
                                return_value=dst), \
              mock.patch.object(program.radio_io, 'open_serial',

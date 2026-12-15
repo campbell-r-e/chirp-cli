@@ -142,6 +142,24 @@ read of the radio** (`backup_source` is `input_image` in the result); the
 `download` you ran first is the real restore point. `download -o` and
 `program` both refuse to overwrite an existing file.
 
+After a hardware write, `program` reads the radio back in a new serial session
+and compares every written channel (frequency, duplex, offset, tones, mode,
+name, skip, power, empty) with what was sent. The result carries
+`verify: {status, checked, mismatches}`:
+
+- `ok`: the radio holds what was written.
+- `mismatch`: exit 4 (`hardware`). The write completed but the radio differs;
+  `error.details` has the backup path and each `{slot, field, wrote, read}`.
+- `unreadable`: exit 0 with a `warning`. The write is done, but the read-back
+  session failed (some radios, such as the UV17Pro/5RM family, need a power
+  cycle between sessions). Power-cycle the radio and run `download` to
+  confirm. This is deliberately not an error, because the write succeeded.
+- `skipped`: `--no-verify` was given, or the write was to an image file.
+
+`upload` verifies the same way across every memory slot and also takes
+`--no-verify`. `bootscreen upload` reports `verify.status` `skipped` because
+the radio cannot read back a boot screen. The MCP write tools always verify.
+
 ### `config` — read and edit settings on an image
 
 ```console
