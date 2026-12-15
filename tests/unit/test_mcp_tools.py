@@ -179,7 +179,7 @@ class TestReadOnlyTools(McpBase):
                 return_value={"output": out, "count": 0}) as q:
             d = self.ok(self.tools.query_indianahamradio(
                 out, county="Delaware", bands="2m", modes="fm",
-                confirmed_only=True))
+                clubs_only=True))
         self.assertEqual(d["count"], 0)
         kw = q.call_args.kwargs
         self.assertEqual(kw["county"], "Delaware")

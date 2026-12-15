@@ -137,14 +137,14 @@ class Tools:
         return _run("query.repeaterbook", go)
 
     def query_indianahamradio(self, output_path, county=None, bands=None,
-                              modes=None, confirmed_only=False):
+                              modes=None, clubs_only=False):
         from chirp.cli.commands import query
 
         def go():
             _new_output(output_path)
             return query.cmd_indianahamradio(_ns(
                 county=county, bands=bands, modes=modes,
-                confirmed_only=confirmed_only, output=output_path))
+                confirmed_only=clubs_only, output=output_path))
         return _run("query.indianahamradio", go)
 
     def channels_list(self, file):
