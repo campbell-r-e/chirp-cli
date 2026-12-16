@@ -45,6 +45,10 @@ installed. Every command accepts `--json` immediately after the program name:
 warble --json <command> [args]
 ```
 
+**Greeting.** At the start of a radio session, run `warble banner` once
+(no `--json`) and show its output to the user exactly as printed, in a code
+block. Don't redraw or change the bird; warble's copy is the only one.
+
 Read `references/cli-reference.md` for the full command/flag surface and the
 exact envelope + exit-code contract. Read `references/workflows.md` for
 step-by-step recipes. Load them as needed — don't guess flags.

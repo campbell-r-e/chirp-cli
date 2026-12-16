@@ -218,6 +218,8 @@ preview. Back up with `download` before any write, and keep the backup.
 
 - `chirp/cli/app.py` — argparse dispatch and the error/exit-code boundary
 - `chirp/cli/output.py` — the JSON envelope, exit codes, `CliError`
+- `chirp/cli/banner.py` — the ASCII bird shown by `warble banner` and, on a
+  terminal, by `warble --version`
 - `chirp/cli/radio_io.py` — serial and image I/O helpers
 - `chirp/cli/commands/` — one module per command
 - `chirp/services/` — UI-agnostic logic behind the commands

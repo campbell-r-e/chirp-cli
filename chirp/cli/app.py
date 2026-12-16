@@ -31,7 +31,7 @@ import logging
 import os
 import sys
 
-from chirp.cli import output
+from chirp.cli import banner, output
 from chirp.services import errors as services_errors
 
 LOG = logging.getLogger("warble")
@@ -65,12 +65,12 @@ def _load_commands():
     from chirp import directory
     from chirp.cli.commands import (
         radios, download, upload, query, channels, program, bootscreen,
-        config)
+        config, banner as banner_cmd)
     if not _drivers_loaded:
         directory.import_drivers()
         _drivers_loaded = True
     return (radios, download, upload, query, channels, program, bootscreen,
-            config)
+            config, banner_cmd)
 
 
 def _version_string():
@@ -81,13 +81,30 @@ def _version_string():
     return "warble %s (Python %s)" % (version, sys.version.split()[0])
 
 
+def _print_banner_if_terminal(as_json=False):
+    """Show the bird to a person at a terminal; never to a script."""
+    if not as_json and banner.is_terminal(sys.stdout):
+        print(banner.art(color=banner.use_color(sys.stdout)))
+        print()
+
+
+class _VersionAction(argparse.Action):
+    def __init__(self, option_strings, dest, **kwargs):
+        super().__init__(option_strings, dest, nargs=0, **kwargs)
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        _print_banner_if_terminal(getattr(namespace, "json", False))
+        print(_version_string())
+        parser.exit()
+
+
 def build_parser():
     commands = _load_commands()
     from chirp import logger
     p = argparse.ArgumentParser(
         prog="warble",
         description="JSON-first CLI for radio programming")
-    p.add_argument("--version", action="version", version=_version_string(),
+    p.add_argument("--version", action=_VersionAction,
                    help="Print version and exit")
     p.add_argument("--json", action="store_true",
                    help="Emit a single JSON object on stdout")
@@ -102,6 +119,11 @@ def main(argv=None):
     _setup_environment()
     from chirp import logger
     parser = build_parser()
+    if not (sys.argv[1:] if argv is None else argv):
+        # No command at all: greet a person with the bird and the help text.
+        _print_banner_if_terminal()
+        parser.print_help()
+        return output.EXIT_USAGE
     args = parser.parse_args(argv)
     logger.handle_options(args)
     command = getattr(args, "command_path", args.command)
