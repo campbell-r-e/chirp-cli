@@ -12,7 +12,7 @@ name = "warble"
 dynamic = ["version"]
 description = "Warble -- a friendlier way to program your amateur/GMRS radio"
 requires-python = ">=3.12,<4"
-urls = { Homepage = "https://github.com/campbell-r-e/chirp-cli" }
+urls = { Homepage = "https://github.com/campbell-r-e/warble" }
 
 # Everything the `warble` CLI / service layer needs. This project is headless:
 # there is no GUI and no wxPython dependency, so `pip install warble` yields a

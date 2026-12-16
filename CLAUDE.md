@@ -1,4 +1,4 @@
-# CLAUDE.md — chirp-cli / warble
+# CLAUDE.md — warble
 
 ## What this project is
 
@@ -12,7 +12,7 @@ it is on the drop list, so warble is the only CLI.
 
 Remotes:
 
-- `origin` — `campbell-r-e/chirp-cli` (this fork)
+- `origin` — `campbell-r-e/warble` (this fork)
 - `upstream` — `kk7ds/chirp` (official CHIRP)
 
 Default branch is **`master`**, not `main`.
@@ -34,13 +34,13 @@ and <branch>`) that reads like a branch problem rather than a wrong-repo problem
 pass the repo explicitly:
 
 ```bash
-gh pr create --repo campbell-r-e/chirp-cli --base master ...
+gh pr create --repo campbell-r-e/warble --base master ...
 ```
 
 Or set the default once so the trap is disarmed for good:
 
 ```bash
-gh repo set-default campbell-r-e/chirp-cli
+gh repo set-default campbell-r-e/warble
 ```
 
 ## The load-bearing rule
