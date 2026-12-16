@@ -144,8 +144,10 @@ every edit to an upstream file is a conflict on the next upstream sync.
 **Warble's code (edit freely):**
 
 - `chirp/cli/commands/` — new CLI functionality goes here, one module per command
-  (`bootscreen`, `channels`, `config`, `download`, `program`, `query`, `radios`, `upload`)
-- `chirp/cli/app.py`, `chirp/cli/output.py`, `chirp/cli/radio_io.py` — shared CLI plumbing
+  (`banner`, `bootscreen`, `channels`, `config`, `download`, `program`, `query`, `radios`,
+  `upload`)
+- `chirp/cli/app.py`, `chirp/cli/output.py`, `chirp/cli/radio_io.py`, `chirp/cli/banner.py` —
+  shared CLI plumbing (`banner.py` holds the one copy of the ASCII bird)
 - `skills/warble/` — the warble skill. `.claude/skills/warble` is a symlink to it, so edit
   only `skills/warble/`. On Windows, clone with `git config core.symlinks true` (needs
   developer mode); otherwise the link checks out as a small text file.

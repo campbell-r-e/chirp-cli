@@ -38,6 +38,22 @@ Every `--json` command prints **exactly one** JSON object on stdout:
 `--json` · `-q/--quiet` · `-v/--verbose` · `--log FILE` · `--log-level LEVEL`
 · `--version`
 
+`warble --version`, and `warble` with no command, also print the warble bird
+first, but only on a real terminal, never with `--json` or when stdout is a
+pipe. `warble` with no command prints the help and exits 2.
+
+---
+
+## banner
+
+```
+warble banner
+```
+
+Prints the warble bird as ASCII art, in color on a terminal that allows it
+(not under `NO_COLOR` or `TERM=dumb`). With `--json`, `data.banner` holds the
+plain art. Writes nothing and needs no radio.
+
 ---
 
 ## radios
