@@ -25,7 +25,7 @@ import sys
 MESSAGE = ("warble-mcp needs the optional MCP support, which is not "
            "installed. Install it with:\n"
            "  uv tool install 'warble[mcp] @ "
-           "git+https://github.com/campbell-r-e/chirp-cli'\n"
+           "git+https://github.com/campbell-r-e/warble'\n"
            "or, in a virtual environment, pip install 'warble[mcp]'.")
 
 

@@ -11,7 +11,7 @@ text instead.
 ## Install and run
 
 ```console
-$ uv tool install git+https://github.com/campbell-r-e/chirp-cli
+$ uv tool install git+https://github.com/campbell-r-e/warble
 $ warble --help
 ```
 

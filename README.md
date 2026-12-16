@@ -26,11 +26,11 @@ You need Python 3.12 or newer and git. The easiest installer is
 [uv](https://docs.astral.sh/uv/):
 
 ```console
-$ uv tool install git+https://github.com/campbell-r-e/chirp-cli
+$ uv tool install git+https://github.com/campbell-r-e/warble
 $ warble --version
 ```
 
-`pipx install git+https://github.com/campbell-r-e/chirp-cli` works too.
+`pipx install git+https://github.com/campbell-r-e/warble` works too.
 Install from GitHub as shown: the `warble` package on PyPI is an unrelated
 project.
 
@@ -131,7 +131,7 @@ with arguments" tool, so chat can do only what the tools allow.
 Install it with the `mcp` extra:
 
 ```console
-$ uv tool install 'warble[mcp] @ git+https://github.com/campbell-r-e/chirp-cli'
+$ uv tool install 'warble[mcp] @ git+https://github.com/campbell-r-e/warble'
 $ which warble-mcp        # Windows: where warble-mcp
 ```
 
