@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo/logo.svg" width="160" alt="Warble logo: a round amber bird with an antenna, singing radio waves"></p>
+
 # Warble
 
 **A friendlier way to program your radio.**
